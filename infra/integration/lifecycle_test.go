@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,6 +207,21 @@ func TestK3dServerLifecycle(t *testing.T) {
 		// Container logs can contain generated secrets. Check only fixed markers.
 		return bytes.Contains(logs, []byte("Starting minecraft server version 26.4.1")) &&
 			bytes.Contains(logs, []byte(`)! For help, type "help"`)), nil
+	})
+	// The same startup line must be readable through the logs API.
+	poll(t, ctx, "Done line through the logs API", 2*time.Minute, func(ctx context.Context) (bool, error) {
+		var logs string
+		request(ctx, http.MethodGet, first.path+"/logs?tailLines=5000", nil, http.StatusOK, &logs)
+		if !strings.Contains(logs, "Starting minecraft server version 26.4.1") {
+			return false, nil
+		}
+		for _, line := range strings.Split(logs, "\n") {
+			if strings.Contains(line, "Done (") && strings.Contains(line, `)! For help, type "help"`) {
+				t.Logf("logs API returned: %s", strings.TrimSpace(line))
+				return true, nil
+			}
+		}
+		return false, nil
 	})
 	assertRoute(first, first.config.Subdomain)
 	firstUID := podUID(first.pod)
@@ -448,7 +465,13 @@ func authenticatedAPI(t *testing.T, ctx context.Context, manager *servers.Manage
 		if res.StatusCode != wantStatus {
 			t.Fatalf("%s %s: got HTTP %d, want %d", method, path, res.StatusCode, wantStatus)
 		}
-		if result != nil && json.NewDecoder(res.Body).Decode(result) != nil {
+		if text, ok := result.(*string); ok {
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatalf("%s %s: could not read response: %v", method, path, err)
+			}
+			*text = string(body)
+		} else if result != nil && json.NewDecoder(res.Body).Decode(result) != nil {
 			t.Fatalf("%s %s: could not decode response", method, path)
 		}
 	}
