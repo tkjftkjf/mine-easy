@@ -1,0 +1,15 @@
+# Argo CD 맵 리소스 PoC
+
+Argo CD Application의 Helm 경로는 `infra/poc/chart`, 대상 네임스페이스는 `mine-easy-poc`이다. 차트는 부모 ConfigMap `mine-easy-servers`를 생성한다. Application 동기화 후 저장소 루트에서 다음 CLI를 실행한다.
+
+```sh
+go run ./infra/poc --kubeconfig "$HOME/.kube/mine-easy-k3d.yaml" reconcile
+go run ./infra/poc --kubeconfig "$HOME/.kube/mine-easy-k3d.yaml" stop alpha
+go run ./infra/poc --kubeconfig "$HOME/.kube/mine-easy-k3d.yaml" start alpha
+```
+
+`--context` 기본값은 `k3d-mine-easy`다. 옵션은 명령 앞에 둔다. 첫 reconcile은 alpha와 beta를 실행하고, 다음 reconcile부터는 맵별 설정 ConfigMap의 `enabled` 값을 따른다. `stop`과 `start`는 지정한 맵의 설정을 먼저 저장한 뒤 해당 맵만 조정한다. CLI는 Kubernetes API 반영 후 종료하며 Pod가 준비될 때까지 기다리지 않는다. PVC는 클러스터의 기본 StorageClass를 사용한다.
+
+Argo CD에서 `mine-easy-servers → alpha → alpha-0`과 `mine-easy-servers → beta → beta-0`을 확인한다. 컨테이너 로그에는 맵 이름과 `settings`, `world`, `backup` 값이 표시된다. PVC 마커에는 최초 기록한 Pod UID가 포함되므로 재기동이나 복구 전후 같은 값인지 대조할 수 있다.
+
+복구를 확인할 때는 먼저 부모 ConfigMap 삭제 전파로 StatefulSet이 제거될 때까지 기다린다. Application을 다시 동기화한 뒤 `reconcile`을 실행한다. 이때 CLI가 새 부모 UID를 조회한다. 각 맵의 `<맵>-settings` ConfigMap과 `<맵>-world`, `<맵>-backup` PVC는 그대로 남으며, 실행 중인 맵의 새 Pod 로그에서 기존 마커를 확인할 수 있다.

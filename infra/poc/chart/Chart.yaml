@@ -1,0 +1,4 @@
+apiVersion: v2
+name: mine-easy-poc
+description: Argo CD resource tree fixture for mine-easy
+version: 0.1.0
