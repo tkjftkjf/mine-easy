@@ -69,7 +69,7 @@ export function Backups({ id, busy, revision, onError, run }: {
   const restoring = confirmation?.operation === 'restore'
   return <Card>
     <CardHeader>
-      <CardTitle><h2>월드 백업</h2></CardTitle>
+      <CardTitle><h3>월드 백업</h3></CardTitle>
       <CardDescription>월드와 플레이어 데이터를 보관하고 복원할 수 있습니다. 백업하거나 복원하는 동안 실행 중인 서버가 잠시 중지되어 플레이어의 접속이 끊깁니다.</CardDescription>
       <CardAction><Button disabled={busy} onClick={() => execute('create')}><Plus /> 백업 만들기</Button></CardAction>
     </CardHeader>

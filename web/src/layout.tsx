@@ -4,7 +4,6 @@ import { ArrowRight, LogOut, Plus } from 'lucide-react'
 import { api } from './api'
 import { useApp } from './app'
 import { Brand, StatusDot } from './common'
-import { sections } from './pages/server'
 import { ThemeMenu } from './theme'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -13,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, SidebarTrigger, useSidebar,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -61,18 +60,10 @@ function AppSidebar() {
         <SidebarGroupLabel>서버</SidebarGroupLabel>
         <SidebarMenu>
           {servers?.map(server => {
-            const base = '/servers/' + server.id
             return <SidebarMenuItem key={server.id}>
-              <SidebarMenuButton asChild isActive={pathname === base || pathname.startsWith(base + "/")}>
+              <SidebarMenuButton asChild isActive={pathname === '/servers/' + server.id}>
                 <Link to="/servers/$id" params={{ id: server.id }}><StatusDot status={server.status} /><span className="truncate">{server.config.name}</span></Link>
               </SidebarMenuButton>
-              {(pathname === base || pathname.startsWith(base + '/')) && <SidebarMenuSub>
-                {sections.filter(section => !('fabric' in section) || server.config.type === 'FABRIC').map(section => <SidebarMenuSubItem key={section.to}>
-                  <SidebarMenuSubButton asChild isActive={pathname === section.to.replace('$id', server.id)}>
-                    <Link to={section.to} params={{ id: server.id }}>{section.label}</Link>
-                  </SidebarMenuSubButton>
-                </SidebarMenuSubItem>)}
-              </SidebarMenuSub>}
             </SidebarMenuItem>
           })}
           <SidebarMenuItem>

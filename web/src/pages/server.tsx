@@ -1,26 +1,19 @@
-import { useEffect, useState } from 'react'
-import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router'
+import { useState, type ReactNode } from 'react'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { Trash2, TriangleAlert } from 'lucide-react'
-import { api, type Backup, type Config, type Server } from '../api'
+import { api, type Config, type Server } from '../api'
 import { hostname, useApp } from '../app'
 import { Backups } from '../backups'
 import { Mods } from '../mods'
-import { Address, dateFormat, Power, StatusBadge } from '../common'
+import { Address, Power, StatusBadge } from '../common'
 import { displayValue, fields, Settings, groups } from '../settings'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-
-export const sections = [
-  { to: '/servers/$id', label: '개요' },
-  { to: '/servers/$id/settings', label: '설정' },
-  { to: '/servers/$id/mods', label: '모드', fabric: true },
-  { to: '/servers/$id/backups', label: '백업' },
-] as const
 
 export function useServer() {
   const { id } = useParams({ from: '/servers/$id' })
@@ -38,7 +31,7 @@ function pendingChanges(server: Server) {
   return rows
 }
 
-export function ServerLayout() {
+export function ServerPage() {
   const { id } = useParams({ from: '/servers/$id' })
   const { servers, domain, busy, backupProgress, serverAction } = useApp()
   const server = servers?.find(item => item.id === id)
@@ -50,9 +43,7 @@ export function ServerLayout() {
         <div className="flex flex-wrap items-center gap-2">
           <h1 tabIndex={-1} className="truncate text-2xl font-bold tracking-tight outline-none">{server.config.name}</h1>
           <StatusBadge status={server.status} />
-          {changes > 0 && <Badge asChild variant="outline" className="border-warning text-warning">
-            <Link to="/servers/$id/settings" params={{ id }}>대기 변경 {changes}</Link>
-          </Badge>}
+          {changes > 0 && <Badge variant="outline" className="border-warning text-warning">대기 변경 {changes}</Badge>}
         </div>
         <Address address={hostname(server.config, domain)} />
       </div>
@@ -60,50 +51,24 @@ export function ServerLayout() {
     </header>
     {backupProgress && <Alert role="status"><AlertDescription>변경 적용 전 자동 백업을 진행 중입니다…</AlertDescription></Alert>}
     {server.error && <Alert variant="destructive" role="alert"><TriangleAlert /><AlertDescription className="break-words">{server.error}</AlertDescription></Alert>}
-    <Outlet />
+    <Section title="서버 설정"><SettingsPage /></Section>
+    {server.config.type === 'FABRIC' && <Section title="Fabric 모드"><ModsPage /></Section>}
+    <Section title="백업"><BackupsPage /></Section>
+    <Card className="border-destructive/40">
+      <CardHeader>
+        <CardTitle><h2>서버 삭제</h2></CardTitle>
+        <CardDescription>서버와 월드, 플레이어 데이터, 백업을 영구 삭제합니다. 삭제를 되돌릴 수 없습니다.</CardDescription>
+        <CardAction><DeleteServer server={server} /></CardAction>
+      </CardHeader>
+    </Card>
   </>
 }
 
-function Facts({ rows }: { rows: [string, string][] }) {
-  return <dl className="grid gap-1 text-sm">
-    {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt><dd className="font-medium break-all">{value}</dd>
-    </div>)}
-  </dl>
-}
-
-export function OverviewPage() {
-  const server = useServer()
-  const { backupRevision, backupError } = useApp()
-  const [latest, setLatest] = useState<Backup | null | string>()
-  const config = server.config
-  const field = (key: keyof Config) => displayValue(fields.find(item => item.key === key)!, config[key])
-
-  useEffect(() => {
-    let active = true
-    api<Backup[]>('servers/' + encodeURIComponent(server.id) + '/backups').then(list => {
-      if (active) setLatest(list.reduce<Backup | null>((a, b) => !a || Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a, null))
-    }).catch(failure => { if (active) setLatest(backupError(failure)) })
-    return () => { active = false }
-  }, [server.id, backupRevision, backupError])
-
-  const card = (title: string, rows: [string, string][], to?: (typeof sections)[number]['to']) => <Card size="sm">
-    <CardHeader>
-      <CardTitle><h2>{title}</h2></CardTitle>
-      {to && <CardAction><Button variant="link" size="sm" asChild><Link to={to} params={{ id: server.id }}>관리</Link></Button></CardAction>}
-    </CardHeader>
-    <CardContent><Facts rows={rows} /></CardContent>
-  </Card>
-
-  return <div className="grid gap-4 sm:grid-cols-2">
-    {card('서버', [['유형', field('type')], ['버전', config.version], ['MOTD', field('motd')]], '/servers/$id/settings')}
-    {card('게임', [['게임 모드', field('mode')], ['난이도', field('difficulty')], ['최대 인원', String(config.maxPlayers)]], '/servers/$id/settings')}
-    {card('리소스', [['CPU', config.cpu], ['JVM 힙', config.heap], ['스토리지', config.storage]], '/servers/$id/settings')}
-    {card('데이터', [
-      ...(config.type === 'FABRIC' ? [['설치된 모드', (config.mods?.length ?? 0) + '개'] as [string, string]] : []),
-      ['최근 백업', latest === undefined ? '불러오는 중…' : typeof latest === 'string' ? '확인 실패' : latest ? dateFormat.format(new Date(latest.createdAt)) : '없음'],
-    ], '/servers/$id/backups')}
-  </div>
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="mt-4 grid gap-4">
+    <h2 className="border-b pb-2 text-lg font-semibold">{title}</h2>
+    {children}
+  </section>
 }
 
 function DeleteServer({ server }: { server: Server }) {
@@ -143,7 +108,7 @@ function DeleteServer({ server }: { server: Server }) {
   </Dialog>
 }
 
-export function SettingsPage() {
+function SettingsPage() {
   const server = useServer()
   const { editVersion } = useApp()
   return <SettingsForm key={server.id + ':' + editVersion} server={server} />
@@ -161,7 +126,7 @@ function SettingsForm({ server }: { server: Server }) {
   return <>
     {changes.length > 0 && <Card className="border-warning/60">
       <CardHeader>
-        <CardTitle><h2>적용 대기 중인 변경</h2></CardTitle>
+        <CardTitle><h3>적용 대기 중인 변경</h3></CardTitle>
         <CardDescription>{server.status === 'Disabled'
           ? '서버를 시작하기 전에 자동으로 백업하고 저장된 변경을 적용합니다.'
           : '재시작할 때 서버를 중지하고 자동으로 백업한 뒤 저장된 변경을 적용합니다. 접속 중인 플레이어의 연결이 끊깁니다.'}</CardDescription>
@@ -194,24 +159,12 @@ function SettingsForm({ server }: { server: Server }) {
         </div>
       </div>}
     </form>
-    <Card className="border-destructive/40">
-      <CardHeader>
-        <CardTitle><h2>위험 구역</h2></CardTitle>
-        <CardDescription>서버와 월드 데이터, 백업을 영구 삭제합니다.</CardDescription>
-        <CardAction><DeleteServer server={server} /></CardAction>
-      </CardHeader>
-    </Card>
   </>
 }
 
-export function NotFabric() {
-  return <Alert><AlertTitle>Fabric 서버가 아닙니다</AlertTitle><AlertDescription>모드는 Fabric 서버에서만 설치할 수 있습니다. 설정에서 서버 유형을 바꿀 수 있습니다.</AlertDescription></Alert>
-}
-
-export function ModsPage() {
+function ModsPage() {
   const server = useServer()
   const { busy, run, refresh } = useApp()
-  if (server.config.type !== 'FABRIC') return <NotFabric />
   return <Mods server={server} busy={busy} editable={server.status === 'Running' || server.status === 'Disabled'}
     run={work => run(async () => {
       await work()
@@ -219,7 +172,7 @@ export function ModsPage() {
     })} />
 }
 
-export function BackupsPage() {
+function BackupsPage() {
   const server = useServer()
   const { busy, run, backupRevision, setBackupRevision, backupError } = useApp()
   return <Backups id={server.id} busy={busy} revision={backupRevision} onError={backupError}

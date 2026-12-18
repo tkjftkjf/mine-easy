@@ -58,7 +58,7 @@ export function Settings({ index, config, domain, update, disabled }: {
   const group = groups[index]
   return <Card>
     <CardHeader>
-      <CardTitle><h2>{group.title}</h2></CardTitle>
+      <CardTitle><h3>{group.title}</h3></CardTitle>
       <CardDescription>{group.description}</CardDescription>
     </CardHeader>
     <CardContent>

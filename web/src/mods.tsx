@@ -37,7 +37,7 @@ export function Mods({ server, busy, editable, run }: {
     {server.pending && <Alert role="status"><AlertDescription>모드 변경은 서버를 재시작할 때 적용됩니다.</AlertDescription></Alert>}
     <Card>
       <CardHeader>
-        <CardTitle><h2>모드 찾기</h2></CardTitle>
+        <CardTitle><h3>모드 찾기</h3></CardTitle>
         <CardDescription>Modrinth에서 서버용 Fabric 모드를 찾아 설치합니다. 필요한 의존 모드도 함께 설치됩니다.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -62,7 +62,7 @@ export function Mods({ server, busy, editable, run }: {
     </Card>
     <Card>
       <CardHeader>
-        <CardTitle><h2>설치된 모드 <span className="text-muted-foreground">{mods.length}</span></h2></CardTitle>
+        <CardTitle><h3>설치된 모드 <span className="text-muted-foreground">{mods.length}</span></h3></CardTitle>
         <CardDescription>고정한 모드는 업데이트되지 않습니다.</CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" disabled={disabled || mods.length === 0} onClick={() => void act(() => api(base + '/update', 'POST'))}><RefreshCw /> 모두 업데이트</Button>
