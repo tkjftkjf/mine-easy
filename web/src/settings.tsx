@@ -1,6 +1,11 @@
 import type { Config } from './api'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 
-type Field = {
+export type Field = {
   key: keyof Config
   label: string
   kind?: 'number' | 'boolean'
@@ -36,6 +41,8 @@ export const groups: { title: string; description: string; fields: Field[] }[] =
   ] },
 ]
 
+export const fields = groups.flatMap(group => group.fields)
+
 export function displayValue(field: Field, value: Config[keyof Config]) {
   if (typeof value === 'boolean') return value ? '켜짐' : '꺼짐'
   return field.options?.[String(value)] ?? (String(value) || '비어 있음')
@@ -49,36 +56,54 @@ export function Settings({ index, config, domain, update, disabled }: {
   disabled: boolean
 }) {
   const group = groups[index]
-  return <fieldset className="panel settings" disabled={disabled}>
-    <legend className="sr-only">{group.title}</legend>
-    <h2>{group.title}</h2>
-    <p className="muted">{group.description}</p>
-    <div className="fields">
-      {group.fields.map(field => {
-        const value = config[field.key]
-        const hint = field.key === 'subdomain' && domain ? '접속 주소: ' + (value || '서브도메인') + '.' + domain : field.hint
-        const hintId = hint ? field.key + '-hint' : undefined
-        if (field.kind === 'boolean') return <label className="toggle" key={field.key}>
-          {field.label}
-          <input type="checkbox" checked={Boolean(value)} onChange={event => update(field.key, event.target.checked)} />
-        </label>
-        return <label className="field" key={field.key}>
-          <span>{field.label}</span>
-          {field.options ? <select required value={String(value)} aria-describedby={hintId} onChange={event => update(field.key, event.target.value)}>
-            {!Object.hasOwn(field.options, String(value)) && <option value={String(value)}>{String(value) || '선택'}</option>}
-            {Object.entries(field.options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select> : <input
-            type={field.kind === 'number' ? 'number' : 'text'}
-            required={!field.optional}
-            min={field.kind === 'number' ? 0 : undefined}
-            pattern={field.key === 'subdomain' ? '[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?' : undefined}
-            value={Number.isNaN(value) ? '' : String(value)}
-            aria-describedby={hintId}
-            onChange={event => update(field.key, field.kind === 'number' ? event.target.valueAsNumber : event.target.value)}
-          />}
-          {hint && <small id={hintId}>{hint}</small>}
-        </label>
-      })}
-    </div>
-  </fieldset>
+  return <Card>
+    <CardHeader>
+      <CardTitle><h2>{group.title}</h2></CardTitle>
+      <CardDescription>{group.description}</CardDescription>
+    </CardHeader>
+    <CardContent>
+      <fieldset disabled={disabled} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+        <legend className="sr-only">{group.title}</legend>
+        {group.fields.map(field => {
+          const id = 'field-' + field.key
+          const value = config[field.key]
+          const hint = field.key === 'subdomain' && domain ? '접속 주소: ' + (value || '서브도메인') + '.' + domain : field.hint
+          const hintId = hint ? id + '-hint' : undefined
+          if (field.kind === 'boolean') return <div key={field.key} className="flex min-h-9 items-center justify-between gap-3 rounded-md border px-3 py-2">
+            <Label htmlFor={id}>{field.label}</Label>
+            <Switch id={id} checked={Boolean(value)} disabled={disabled} onCheckedChange={checked => update(field.key, checked)} />
+          </div>
+          return <div key={field.key} className="grid content-start gap-2">
+            <Label htmlFor={id}>{field.label}</Label>
+            {field.options ? <Select required value={String(value)} disabled={disabled} onValueChange={next => update(field.key, next)}>
+              <SelectTrigger id={id} className="w-full" aria-describedby={hintId}><SelectValue placeholder="선택" /></SelectTrigger>
+              <SelectContent>
+                {String(value) && !Object.hasOwn(field.options, String(value)) && <SelectItem value={String(value)}>{String(value)}</SelectItem>}
+                {Object.entries(field.options).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select> : <Input
+              id={id}
+              type={field.kind === 'number' ? 'number' : 'text'}
+              required={!field.optional}
+              min={field.kind === 'number' ? 0 : undefined}
+              pattern={field.key === 'subdomain' ? '[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?' : undefined}
+              value={Number.isNaN(value) ? '' : String(value)}
+              aria-describedby={hintId}
+              onChange={event => update(field.key, field.kind === 'number' ? event.target.valueAsNumber : event.target.value)}
+            />}
+            {hint && <p id={hintId} className="text-xs break-words text-muted-foreground">{hint}</p>}
+          </div>
+        })}
+      </fieldset>
+    </CardContent>
+  </Card>
+}
+
+export function Summary({ config }: { config: Config }) {
+  return <dl className="grid gap-x-6 text-sm sm:grid-cols-2">
+    {fields.map(field => <div key={field.key} className="flex justify-between gap-3 border-b py-2">
+      <dt className="text-muted-foreground">{field.label}</dt>
+      <dd className="text-right font-medium break-all">{displayValue(field, config[field.key])}</dd>
+    </div>)}
+  </dl>
 }
