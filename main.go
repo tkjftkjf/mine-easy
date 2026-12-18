@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tkjftkjf/mine-easy/internal/adminsecret"
 	"github.com/tkjftkjf/mine-easy/internal/httpapi"
 	"github.com/tkjftkjf/mine-easy/internal/servers"
-	"golang.org/x/crypto/bcrypt"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )
@@ -29,13 +29,13 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	hash := os.Getenv("ADMIN_PASSWORD_HASH")
-	if _, err := bcrypt.Cost([]byte(hash)); err != nil || len(hash) != 60 {
-		return errors.New("ADMIN_PASSWORD_HASH must contain a bcrypt hash")
-	}
 	namespace := os.Getenv("NAMESPACE")
 	if namespace == "" {
 		return errors.New("NAMESPACE is required")
+	}
+	secretName, secretKey := os.Getenv("ADMIN_SECRET_NAME"), os.Getenv("ADMIN_SECRET_KEY")
+	if secretName == "" || secretKey == "" {
+		return errors.New("ADMIN_SECRET_NAME and ADMIN_SECRET_KEY are required")
 	}
 	config, err := rest.InClusterConfig()
 	if err != nil {
@@ -45,6 +45,10 @@ func run(ctx context.Context) error {
 	client, err := kubernetes.NewForConfig(config)
 	if err != nil {
 		return fmt.Errorf("create Kubernetes client: %w", err)
+	}
+	hash, err := adminsecret.Ensure(ctx, client, namespace, secretName, secretKey, os.Stdout)
+	if err != nil {
+		return err
 	}
 	manager := servers.New(client, namespace)
 
