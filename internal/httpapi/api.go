@@ -115,6 +115,8 @@ func (a *api) routes() []route {
 		{"POST /api/servers/{id}/mods/update", a.updateMods},
 		{"DELETE /api/servers/{id}/mods/{project}", a.removeMod},
 		{"PUT /api/servers/{id}/mods/{project}/pin", a.pinMod},
+		{"GET /api/servers/{id}/players", a.players},
+		{"PUT /api/servers/{id}/players", a.savePlayers},
 	}
 	for _, action := range []string{"start", "stop", "restart", "cancel"} {
 		routes = append(routes, route{"POST /api/servers/{id}/" + action, func(w http.ResponseWriter, r *http.Request) {

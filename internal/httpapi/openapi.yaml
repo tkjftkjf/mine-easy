@@ -641,6 +641,61 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/players:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    get:
+      operationId: getPlayers
+      summary: Whitelist and operators, and whether the running server has them
+      responses:
+        "200":
+          description: Saved players state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayersStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: setPlayers
+      summary: Save the whitelist and operators; a running server gets them at once over RCON
+      description: |
+        Stopped servers keep the state and apply it at the next start. The change does not restart the server.
+        `applied` is true only when the running server has this exact state. A failed RCON sync is not an HTTP
+        error: the state is saved and `error` says why. Names are validated; case-insensitive duplicates are removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Players"
+      responses:
+        "200":
+          description: The saved state and whether the running server has it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayersStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     sessionCookie:
@@ -846,6 +901,46 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Mod"
+    PlayerName:
+      type: string
+      pattern: "^[A-Za-z0-9_]{3,16}$"
+      description: Minecraft username.
+    Players:
+      type: object
+      required: [whitelistEnabled, whitelist, ops]
+      properties:
+        whitelistEnabled:
+          type: boolean
+        whitelist:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/PlayerName"
+        ops:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/PlayerName"
+    PlayersStatus:
+      type: object
+      required: [whitelistEnabled, whitelist, ops, applied]
+      properties:
+        whitelistEnabled:
+          type: boolean
+        whitelist:
+          type: array
+          items:
+            type: string
+        ops:
+          type: array
+          items:
+            type: string
+        applied:
+          type: boolean
+          description: True when the running server has this state.
+        error:
+          type: string
+          description: Last RCON sync error, when there is one.
     Mod:
       type: object
       required: [projectId, versionId, title, versionNumber, pinned]
