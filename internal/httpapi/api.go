@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/tkjftkjf/mine-easy/internal/modrinth"
 	"github.com/tkjftkjf/mine-easy/internal/servers"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
@@ -18,12 +19,17 @@ import (
 const maxBody = 32 << 10
 
 type api struct {
-	manager *servers.Manager
-	auth    *auth
+	manager  *servers.Manager
+	auth     *auth
+	modrinth *modrinth.Client
 }
 
 func New(manager *servers.Manager, passwordHash string) http.Handler {
-	a := &api{manager: manager, auth: newAuth(passwordHash)}
+	return newHandler(manager, passwordHash, modrinth.New())
+}
+
+func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Client) http.Handler {
+	a := &api{manager: manager, auth: newAuth(passwordHash), modrinth: mods}
 	baseDomain := strings.TrimSuffix(os.Getenv("BASE_DOMAIN"), ".")
 	defaults := servers.Config{
 		Type: "VANILLA", Version: "1.21.4", Mode: "survival", Difficulty: "normal",
@@ -54,6 +60,12 @@ func New(manager *servers.Manager, passwordHash string) http.Handler {
 	mux.HandleFunc("POST /api/servers/{id}/backups", a.backup)
 	mux.HandleFunc("DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup)
 	mux.HandleFunc("POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup)
+	mux.HandleFunc("GET /api/servers/{id}/mods", a.listMods)
+	mux.HandleFunc("GET /api/servers/{id}/mods/search", a.searchMods)
+	mux.HandleFunc("POST /api/servers/{id}/mods", a.installMod)
+	mux.HandleFunc("POST /api/servers/{id}/mods/update", a.updateMods)
+	mux.HandleFunc("DELETE /api/servers/{id}/mods/{project}", a.removeMod)
+	mux.HandleFunc("PUT /api/servers/{id}/mods/{project}/pin", a.pinMod)
 	for _, action := range []string{"start", "stop", "restart", "cancel"} {
 		mux.HandleFunc("POST /api/servers/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
 			server, err := a.manager.Action(r.Context(), r.PathValue("id"), action)
