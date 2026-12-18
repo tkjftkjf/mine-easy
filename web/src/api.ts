@@ -46,6 +46,14 @@ export interface Server {
   error?: string
 }
 
+export interface Players {
+  whitelistEnabled: boolean
+  whitelist: string[]
+  ops: string[]
+  applied: boolean
+  error?: string
+}
+
 export interface Backup {
   id: string
   createdAt: string

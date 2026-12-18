@@ -5,6 +5,7 @@ import { api, type Config, type Server } from '../api'
 import { hostname, useApp } from '../app'
 import { Backups } from '../backups'
 import { Mods } from '../mods'
+import { PlayersSection } from '../players'
 import { Address, deletionStep, Power, StatusBadge } from '../common'
 import { displayValue, fields, Settings, groups } from '../settings'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -33,7 +34,7 @@ function pendingChanges(server: Server) {
 
 export function ServerPage() {
   const { id } = useParams({ from: '/servers/$id' })
-  const { servers, domain, busy, backupProgress, serverAction } = useApp()
+  const { servers, domain, busy, backupProgress, serverAction, run, backupError } = useApp()
   const server = servers?.find(item => item.id === id)
   if (!server) return <p role="status" className="text-muted-foreground">{servers ? '서버를 찾을 수 없습니다.' : '서버 정보를 불러오는 중…'}</p>
   const changes = pendingChanges(server).length
@@ -53,6 +54,7 @@ export function ServerPage() {
     {server.status === 'Deleting' ? <Alert role="status"><AlertDescription className="break-words">서버를 삭제하는 중입니다. 끝나면 목록에서 사라집니다.{server.error && ' (' + deletionStep(server.error) + ')'}</AlertDescription></Alert> :
       server.error && <Alert variant="destructive" role="alert"><TriangleAlert /><AlertDescription className="break-words">{server.error}</AlertDescription></Alert>}
     <Section title="서버 설정"><SettingsPage /></Section>
+    <Section title="플레이어"><PlayersSection id={server.id} disabled={busy || server.status === 'Deleting'} run={run} onError={backupError} /></Section>
     {server.config.type === 'FABRIC' && <Section title="Fabric 모드"><ModsPage /></Section>}
     <Section title="백업"><BackupsPage /></Section>
     <Card className="border-destructive/40">
