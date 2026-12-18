@@ -1,0 +1,10 @@
+.git
+.github
+AGENT*.md
+charts
+docs
+infra
+web/node_modules
+web/dist
+**/.env
+**/.env.*
