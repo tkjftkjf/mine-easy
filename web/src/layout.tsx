@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -64,6 +64,13 @@ function AppSidebar() {
               <SidebarMenuButton asChild isActive={pathname === '/servers/' + server.id}>
                 <Link to="/servers/$id" params={{ id: server.id }}><StatusDot status={server.status} /><span className="truncate">{server.config.name}</span></Link>
               </SidebarMenuButton>
+              {(pathname === '/servers/' + server.id || pathname.startsWith('/servers/' + server.id + '/')) && <SidebarMenuSub>
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton asChild isActive={pathname === '/servers/' + server.id + '/logs'}>
+                    <Link to="/servers/$id/logs" params={{ id: server.id }}>로그</Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              </SidebarMenuSub>}
             </SidebarMenuItem>
           })}
           <SidebarMenuItem>
