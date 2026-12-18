@@ -4,6 +4,7 @@ import { ArrowRight, LogOut, Plus } from 'lucide-react'
 import { api } from './api'
 import { useApp } from './app'
 import { Brand, StatusDot } from './common'
+import { ServerIcon } from './icon'
 import { ThemeMenu } from './theme'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -62,7 +63,7 @@ function AppSidebar() {
           {servers?.map(server => {
             return <SidebarMenuItem key={server.id}>
               <SidebarMenuButton asChild isActive={pathname === '/servers/' + server.id}>
-                <Link to="/servers/$id" params={{ id: server.id }}><StatusDot status={server.status} /><span className="truncate">{server.config.name}</span></Link>
+                <Link to="/servers/$id" params={{ id: server.id }}><StatusDot status={server.status} /><ServerIcon server={server} className="size-4" /><span className="truncate">{server.config.name}</span></Link>
               </SidebarMenuButton>
               {(pathname === '/servers/' + server.id || pathname.startsWith('/servers/' + server.id + '/')) && <SidebarMenuSub>
                 <SidebarMenuSubItem>

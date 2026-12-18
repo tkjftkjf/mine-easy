@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, Plus, Server as ServerIcon } from 'lucide-react'
+import { ChevronRight, Plus, Server as ServerGlyph } from 'lucide-react'
 import type { Config, Server } from '../api'
 import { hostname, useApp } from '../app'
+import { ServerIcon } from '../icon'
 import { Address, deletionStep, Power, StatusBadge } from '../common'
 import { displayValue, fields } from '../settings'
 import { Button } from '@/components/ui/button'
@@ -22,14 +23,14 @@ export function ServersPage() {
     {servers === null ? !listError && <div role="status" aria-label="서버 목록을 불러오는 중" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Skeleton className="h-40" /><Skeleton className="h-40" />
     </div> : servers.length === 0 ? <Card className="items-center py-12 text-center">
-      <div className="grid size-12 place-items-center rounded-md bg-primary/15 text-primary"><ServerIcon /></div>
+      <div className="grid size-12 place-items-center rounded-md bg-primary/15 text-primary"><ServerGlyph /></div>
       <CardHeader className="w-full"><CardTitle><h2>첫 서버를 만들어 보세요</h2></CardTitle>
         <CardDescription>서버 이름과 접속 주소를 정한 뒤 새 월드를 시작할 수 있습니다.</CardDescription></CardHeader>
       <Button asChild><Link to="/new"><Plus /> 새 서버</Link></Button>
     </Card> : <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {servers.map(server => <li key={server.id}><Card className="h-full">
         <CardHeader>
-          <CardTitle><h2 className="truncate">{server.config.name}</h2></CardTitle>
+          <CardTitle className="flex min-w-0 items-center gap-2"><ServerIcon server={server} /><h2 className="truncate">{server.config.name}</h2></CardTitle>
           <CardAction><StatusBadge status={server.status} operation={server.operation} /></CardAction>
           <CardDescription>{server.config.type === 'FABRIC' ? 'Fabric' : 'Vanilla'} · {server.config.version}</CardDescription>
         </CardHeader>

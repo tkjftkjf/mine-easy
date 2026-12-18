@@ -4,6 +4,7 @@ import { Trash2, TriangleAlert } from 'lucide-react'
 import { api, type Config, type Server } from '../api'
 import { hostname, useApp } from '../app'
 import { Backups } from '../backups'
+import { IconField, ServerIcon } from '../icon'
 import { Mods } from '../mods'
 import { PlayersSection } from '../players'
 import { Address, deletionStep, Power, StatusBadge } from '../common'
@@ -29,6 +30,7 @@ function pendingChanges(server: Server) {
     .map(field => ({ label: field.label, from: displayValue(field, server.config[field.key]), to: displayValue(field, pending[field.key]) }))
   const before = server.config.mods ?? [], after = pending.mods ?? []
   if (JSON.stringify(before) !== JSON.stringify(after)) rows.push({ label: 'Fabric 모드', from: before.length + '개', to: after.length + '개' })
+  if ((pending.iconHash ?? '') !== (server.config.iconHash ?? '')) rows.push({ label: '서버 아이콘', from: server.config.iconHash ? '있음' : '없음', to: pending.iconHash ? '새 아이콘' : '없음' })
   return rows
 }
 
@@ -42,6 +44,7 @@ export function ServerPage() {
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-center gap-2">
+          <ServerIcon server={server} className="size-8" />
           <h1 tabIndex={-1} className="truncate text-2xl font-bold tracking-tight outline-none">{server.config.name}</h1>
           <StatusBadge status={server.status} operation={server.operation} />
           {changes > 0 && <Badge variant="outline" className="border-warning text-warning">대기 변경 {changes}</Badge>}
@@ -153,6 +156,7 @@ function SettingsForm({ server }: { server: Server }) {
       })
     }}>
       {groups.map((group, index) => <Settings key={group.title} index={index} config={config} domain={domain} disabled={!editable || busy}
+        extra={index === 0 && <IconField server={server} disabled={!editable || busy} run={run} refresh={refresh} />}
         update={(key, value) => setEdits(current => ({ ...current, [key]: value }))} />)}
       {dirty > 0 && <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card p-3 shadow-[0_2px_0_var(--block),0_8px_24px_rgb(0_0_0/0.15)]" role="region" aria-label="저장하지 않은 변경">
         <p className="text-sm"><strong>{dirty}개</strong> 설정이 바뀌었습니다. 재시작이 필요한 변경은 저장 후 대기 상태가 됩니다.</p>

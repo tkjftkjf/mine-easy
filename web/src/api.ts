@@ -18,6 +18,8 @@ export interface Config {
   heap: string
   storage: string
   mods: Mod[] | null
+  /** Set by the server; changes whenever the icon does, so it doubles as a cache key. */
+  iconHash?: string
 }
 
 export interface Mod {
@@ -76,8 +78,9 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   const response = await fetch('/api/' + path, {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    // Files (icon uploads) go as raw bytes with their own type; everything else is JSON.
+    headers: body === undefined ? undefined : { 'Content-Type': body instanceof Blob ? body.type : 'application/json' },
+    body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
   })
   const raw = await response.text()
   let data

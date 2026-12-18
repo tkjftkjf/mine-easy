@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Config } from './api'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -48,12 +49,13 @@ export function displayValue(field: Field, value: Config[keyof Config]) {
   return field.options?.[String(value)] ?? (String(value) || '비어 있음')
 }
 
-export function Settings({ index, config, domain, update, disabled }: {
+export function Settings({ index, config, domain, update, disabled, extra }: {
   index: number
   config: Config
   domain: string
   update: (key: keyof Config, value: Config[keyof Config]) => void
   disabled: boolean
+  extra?: ReactNode
 }) {
   const group = groups[index]
   return <Card>
@@ -64,6 +66,7 @@ export function Settings({ index, config, domain, update, disabled }: {
     <CardContent>
       <fieldset disabled={disabled} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
         <legend className="sr-only">{group.title}</legend>
+        {extra}
         {group.fields.map(field => {
           const id = 'field-' + field.key
           const value = config[field.key]
