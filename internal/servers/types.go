@@ -9,6 +9,8 @@ const (
 	Failed   Status = "Failed"
 	// Maintenance is reported while a backup, restore or delete operation runs.
 	Maintenance Status = "Maintenance"
+	// Deleting is reported from the start of Delete until the settings ConfigMap is gone; Error names the stuck step.
+	Deleting Status = "Deleting"
 )
 
 type Server struct {

@@ -59,6 +59,7 @@ type settings struct {
 	Backups        []backupRecord   `json:"backups,omitempty"`
 	Operation      *backupOperation `json:"backupOperation,omitempty"`
 	OperationError string           `json:"operationError,omitempty"`
+	DeleteBlocker  string           `json:"deleteBlocker,omitempty"`
 	RestoreBlocked bool             `json:"restoreBlocked,omitempty"`
 	LastDaily      string           `json:"lastDailyBackup,omitempty"`
 }
@@ -167,8 +168,12 @@ func (m *Manager) save(ctx context.Context, cm *core.ConfigMap, s settings) erro
 	}
 	cm.Data["settings.json"] = string(b)
 	maps := m.client.CoreV1().ConfigMaps(m.namespace)
-	_, err = maps.Update(ctx, cm, meta.UpdateOptions{})
-	return err
+	updated, err := maps.Update(ctx, cm, meta.UpdateOptions{})
+	if err != nil {
+		return err
+	}
+	*cm = *updated // Later writes in the same call need the new resourceVersion.
+	return nil
 }
 
 func (m *Manager) records(ctx context.Context) ([]core.ConfigMap, error) {
@@ -418,7 +423,7 @@ func (m *Manager) Delete(ctx context.Context, id, confirmation string) error {
 			return err
 		}
 	}
-	return m.remove(ctx, cm, id)
+	return m.remove(ctx, cm, s, id)
 }
 
 func (m *Manager) Reconcile(ctx context.Context) error {
@@ -435,7 +440,7 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		s, err := decode(cm)
 		if err == nil {
 			if s.Deleting {
-				err = m.remove(ctx, cm, id)
+				err = m.remove(ctx, cm, s, id)
 			} else if s.Operation != nil {
 				m.resumeOperation(ctx, id, *s.Operation)
 			} else {

@@ -50,8 +50,11 @@ func newBackupOperation(kind, backupID string, automatic bool) backupOperation {
 }
 
 func (s settings) available() error {
-	if s.Deleting || s.Operation != nil {
-		return fmt.Errorf("%w: server maintenance or deletion in progress", ErrConflict)
+	if s.Deleting {
+		return fmt.Errorf("%w: server is being deleted", ErrConflict)
+	}
+	if s.Operation != nil {
+		return fmt.Errorf("%w: server maintenance in progress", ErrConflict)
 	}
 	return nil
 }

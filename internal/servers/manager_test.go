@@ -2,6 +2,8 @@ package servers_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -343,5 +345,55 @@ func TestModsRequireFabricAndStagePendingUntilRestart(t *testing.T) {
 	}
 	if after := onlySet(t, client); !reflect.DeepEqual(before.Spec.Template, after.Spec.Template) {
 		t.Fatal("staging a mod change altered the running pod template")
+	}
+}
+
+func TestDeletingReportsWaitingStepAndRejectsOperations(t *testing.T) {
+	t.Setenv("BASE_DOMAIN", "mine.gistory.me.kr")
+	t.Setenv("EULA", "TRUE")
+	ctx := context.Background()
+	client := fake.NewSimpleClientset(anchor("old-uid"))
+	manager := servers.New(client, namespace)
+	server := create(t, manager, "alpha")
+	_, err := manager.Action(ctx, server.ID, "start")
+	must(t, err)
+	set := onlySet(t, client)
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: set.Name + "-0", Namespace: namespace, Labels: set.Spec.Selector.MatchLabels}}
+	_, err = client.CoreV1().Pods(namespace).Create(ctx, pod, metav1.CreateOptions{})
+	must(t, err)
+
+	wantError := fmt.Sprintf("waiting for pod %s to stop", pod.Name)
+	must(t, manager.Delete(ctx, server.ID, server.Config.Name))
+	got, err := manager.Get(ctx, server.ID)
+	must(t, err)
+	if got.Status != servers.Deleting || got.Error != wantError {
+		t.Fatalf("Get during delete = status %q error %q, want %q and %q", got.Status, got.Error, servers.Deleting, wantError)
+	}
+	listed, err := manager.List(ctx)
+	must(t, err)
+	if len(listed) != 1 || listed[0].Status != servers.Deleting || listed[0].Error != wantError {
+		t.Fatalf("List during delete = %+v, want one Deleting server", listed)
+	}
+
+	if _, err := manager.Action(ctx, server.ID, "start"); !errors.Is(err, servers.ErrConflict) {
+		t.Errorf("Action during delete = %v, want conflict", err)
+	}
+	if _, err := manager.Update(ctx, server.ID, config("alpha")); !errors.Is(err, servers.ErrConflict) {
+		t.Errorf("Update during delete = %v, want conflict", err)
+	}
+	if _, err := manager.Backup(ctx, server.ID); !errors.Is(err, servers.ErrConflict) {
+		t.Errorf("Backup during delete = %v, want conflict", err)
+	}
+	must(t, manager.Delete(ctx, server.ID, server.Config.Name))
+
+	must(t, client.CoreV1().Pods(namespace).Delete(ctx, pod.Name, metav1.DeleteOptions{}))
+	must(t, manager.Reconcile(ctx))
+	listed, err = manager.List(ctx)
+	must(t, err)
+	if len(listed) != 0 {
+		t.Fatalf("List after reconcile = %+v, want no servers", listed)
+	}
+	if _, err := manager.Get(ctx, server.ID); !errors.Is(err, servers.ErrNotFound) {
+		t.Fatalf("Get after reconcile = %v, want not found", err)
 	}
 }

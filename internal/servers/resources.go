@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -268,6 +269,10 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 
 func (m *Manager) status(ctx context.Context, id string, s settings) (Server, error) {
 	server := Server{ID: id, Config: s.Config, Pending: s.Pending, Status: Disabled, Error: s.OperationError}
+	if s.Deleting {
+		server.Status, server.Error = Deleting, s.DeleteBlocker
+		return server, nil
+	}
 	fail := func(message string) (Server, error) {
 		server.Status, server.Error = Failed, message
 		return server, nil
@@ -365,34 +370,67 @@ func deleteOwned[T meta.Object](ctx context.Context, client resourceClient[T], i
 	return false, err
 }
 
-func (m *Manager) remove(ctx context.Context, cm *core.ConfigMap, id string) error {
+// remove deletes owned resources in dependency order. Stuck steps and errors are saved in
+// settings.DeleteBlocker so status() can report why the server is still present.
+func (m *Manager) remove(ctx context.Context, cm *core.ConfigMap, s settings, id string) error {
+	blocker, err := m.removeStep(ctx, cm, id)
+	if err == nil && blocker == "" {
+		return nil
+	}
+	if err != nil {
+		blocker = err.Error()
+	}
+	if s.DeleteBlocker == blocker {
+		return err
+	}
+	s.DeleteBlocker = blocker
+	if saveErr := m.save(ctx, cm, s); saveErr != nil {
+		return errors.Join(err, saveErr)
+	}
+	return err
+}
+
+// removeStep returns a waiting reason while a step is pending, and "" once the settings ConfigMap is gone.
+func (m *Manager) removeStep(ctx context.Context, cm *core.ConfigMap, id string) (string, error) {
 	name := resourceName(id)
 	coreClient := m.client.CoreV1()
 	gone, err := deleteOwned(ctx, m.client.AppsV1().StatefulSets(m.namespace), id, name)
-	if err != nil || !gone {
-		return err
+	if err != nil {
+		return "", err
+	}
+	if !gone {
+		return "waiting for StatefulSet " + name + " to be deleted", nil
 	}
 
 	// The previous owner may have disappeared during Argo CD recovery.
 	// Keep claims until no server pod can still be using them.
 	pods, err := coreClient.Pods(m.namespace).List(ctx, meta.ListOptions{LabelSelector: labels.Set(ownership(id)).String()})
-	if err != nil || len(pods.Items) > 0 {
-		return err
+	if err != nil {
+		return "", err
+	}
+	if len(pods.Items) > 0 {
+		return "waiting for pod " + pods.Items[0].Name + " to stop", nil
 	}
 	gone, err = deleteOwned(ctx, coreClient.Services(m.namespace), id, name)
-	if err != nil || !gone {
-		return err
+	if err != nil {
+		return "", err
+	}
+	if !gone {
+		return "waiting for Service " + name + " to be deleted", nil
 	}
 	for _, suffix := range []string{"-world", "-backup"} {
 		gone, err = deleteOwned(ctx, coreClient.PersistentVolumeClaims(m.namespace), id, name+suffix)
-		if err != nil || !gone {
-			return err
+		if err != nil {
+			return "", err
+		}
+		if !gone {
+			return "waiting for volume " + name + suffix + " to be released", nil
 		}
 	}
 	uid := cm.UID
 	err = coreClient.ConfigMaps(m.namespace).Delete(ctx, cm.Name, meta.DeleteOptions{Preconditions: &meta.Preconditions{UID: &uid}})
 	if apierrors.IsNotFound(err) {
-		return nil
+		return "", nil
 	}
-	return err
+	return "", err
 }
