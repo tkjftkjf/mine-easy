@@ -33,11 +33,10 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            - name: ADMIN_PASSWORD_HASH
-              valueFrom:
-                secretKeyRef:
-                  name: {{ required "adminPassword.existingSecret is required" .Values.adminPassword.existingSecret | quote }}
-                  key: {{ required "adminPassword.secretKey is required" .Values.adminPassword.secretKey | quote }}
+            - name: ADMIN_SECRET_NAME
+              value: {{ required "adminPassword.existingSecret is required" .Values.adminPassword.existingSecret | quote }}
+            - name: ADMIN_SECRET_KEY
+              value: {{ required "adminPassword.secretKey is required" .Values.adminPassword.secretKey | quote }}
             - name: NAMESPACE
               valueFrom:
                 fieldRef:

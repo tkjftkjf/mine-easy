@@ -23,6 +23,14 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "create", "delete"]
+  # Create cannot be limited by name, so the web may create any Secret in the namespace.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ $.Values.adminPassword.existingSecret | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
   {{- else }}
   - apiGroups: [""]
     resources: ["services"]

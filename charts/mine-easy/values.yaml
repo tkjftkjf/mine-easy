@@ -5,7 +5,9 @@ image:
   pullPolicy: IfNotPresent
 
 adminPassword:
-  # The Secret must exist in the release namespace and contain a bcrypt hash.
+  # Name and key of the admin password hash Secret in the release namespace.
+  # A pre-created Secret with a bcrypt hash under this key is honored. Otherwise the
+  # web creates it on first start and prints the generated password once in the web pod log.
   existingSecret: mine-easy-admin
   secretKey: password-hash
 
