@@ -23,3 +23,11 @@ bash infra/verify-argo-poc.sh
 ```
 
 클러스터 내부에 임시 Helm 저장소를 띄워 Argo CD가 차트를 동기화하도록 한다. 관리자 계정의 로그 읽기 권한과 리소스 트리, BusyBox 마커 로그, 개별 중지와 재시작, 부모 재생성 후 복구를 검사한다. 이 단계에서 비교하는 값은 테스트용 파일이며 Minecraft 월드의 무결성을 검사하지 않는다.
+
+[Minecraft EULA](https://aka.ms/MinecraftEULA)에 동의한 경우에만 아래 명령으로 실제 서버 로그 검사까지 실행한다.
+
+```sh
+MINE_EASY_VERIFY_GAME_LOGS=1 bash infra/verify-argo-poc.sh
+```
+
+복구 검사가 끝난 뒤 두 Pod를 Vanilla 1.21.4로 교체한다. Argo CD API에서 각 Pod의 고유 월드 이름과 기동 완료 메시지를 순서대로 확인한다. 외부 게임 포트를 열지 않는다. 종료 시 이번 실행에서 생성한 Application과 임시 네임스페이스를 삭제하므로 테스트 월드도 사라진다.

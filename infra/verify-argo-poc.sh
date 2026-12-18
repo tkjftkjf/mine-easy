@@ -261,3 +261,6 @@ wait_tree true
 snapshot >"$work/retained.after"
 cmp -s "$work/retained.before" "$work/retained.after" || die 'Settings or PVCs changed during reconciliation'
 printf '%s\n' 'Verified garbage collection, new owner UID, and retained settings and PVC data for alpha and beta'
+
+source infra/verify-game-logs.sh
+verify_game_logs
