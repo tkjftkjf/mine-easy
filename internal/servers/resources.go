@@ -183,7 +183,7 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 	}
 
 	replicas := int32(0)
-	if s.Enabled && m.eula {
+	if s.Enabled && !s.RestoreBlocked && m.eula {
 		replicas = 1
 	}
 	name := resourceName(id)
@@ -254,12 +254,15 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 }
 
 func (m *Manager) status(ctx context.Context, id string, s settings) (Server, error) {
-	server := Server{ID: id, Config: s.Config, Pending: s.Pending, Status: Disabled}
+	server := Server{ID: id, Config: s.Config, Pending: s.Pending, Status: Disabled, Error: s.OperationError}
 	fail := func(message string) (Server, error) {
 		server.Status, server.Error = Failed, message
 		return server, nil
 	}
-	if !s.Enabled {
+	if s.RestoreBlocked {
+		return fail(s.OperationError)
+	}
+	if !s.Enabled || s.Operation != nil {
 		return server, nil
 	}
 	if !m.eula {

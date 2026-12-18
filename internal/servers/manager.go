@@ -42,6 +42,7 @@ type Manager struct {
 	storageClass  string
 	backupStorage string
 	mu            sync.Mutex
+	workers       map[string]bool
 }
 
 type settings struct {
@@ -50,6 +51,12 @@ type settings struct {
 	Enabled  bool    `json:"enabled"`
 	Deleting bool    `json:"deleting,omitempty"`
 	Revision string  `json:"revision,omitempty"`
+	Started bool `json:"started,omitempty"`
+	Backups []backupRecord `json:"backups,omitempty"`
+	Operation *backupOperation `json:"backupOperation,omitempty"`
+	OperationError string `json:"operationError,omitempty"`
+	RestoreBlocked bool `json:"restoreBlocked,omitempty"`
+	LastDaily string `json:"lastDailyBackup,omitempty"`
 }
 
 func New(client kubernetes.Interface, namespace string) *Manager {
@@ -63,6 +70,7 @@ func New(client kubernetes.Interface, namespace string) *Manager {
 		eula:          os.Getenv("EULA") == "TRUE",
 		storageClass:  os.Getenv("STORAGE_CLASS"),
 		backupStorage: envDefault("BACKUP_STORAGE", "10Gi"),
+		workers: make(map[string]bool),
 	}
 }
 
@@ -279,8 +287,8 @@ func (m *Manager) Update(ctx context.Context, id string, c Config) (Server, erro
 	if err != nil {
 		return Server{}, err
 	}
-	if s.Deleting {
-		return Server{}, fmt.Errorf("%w: deletion in progress", ErrConflict)
+	if err := s.available(); err != nil {
+		return Server{}, err
 	}
 	server, err := m.status(ctx, id, s)
 	if err != nil {
@@ -302,7 +310,7 @@ func (m *Manager) Update(ctx context.Context, id string, c Config) (Server, erro
 	if err := m.checkRoute(ctx, id, c); err != nil {
 		return Server{}, err
 	}
-	if s.Enabled {
+	if s.Enabled || s.Started || s.Revision != "" {
 		s.Config.Subdomain = c.Subdomain
 		s.Config.Name = c.Name
 		s.Pending = nil
@@ -320,13 +328,18 @@ func (m *Manager) Update(ctx context.Context, id string, c Config) (Server, erro
 
 func (m *Manager) Action(ctx context.Context, id, action string) (Server, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			m.mu.Unlock()
+		}
+	}()
 	cm, s, err := m.load(ctx, id)
 	if err != nil {
 		return Server{}, err
 	}
-	if s.Deleting {
-		return Server{}, fmt.Errorf("%w: deletion in progress", ErrConflict)
+	if err := s.available(); err != nil {
+		return Server{}, err
 	}
 	switch action {
 	case "stop":
@@ -334,6 +347,9 @@ func (m *Manager) Action(ctx context.Context, id, action string) (Server, error)
 	case "cancel":
 		s.Pending = nil
 	case "start", "restart":
+		if s.RestoreBlocked {
+			return Server{}, fmt.Errorf("%w: a successful restore is required", ErrConflict)
+		}
 		if !m.eula {
 			return Server{}, fmt.Errorf("%w: EULA must be explicitly set to TRUE", ErrInvalid)
 		}
@@ -342,11 +358,21 @@ func (m *Manager) Action(ctx context.Context, id, action string) (Server, error)
 		}
 		if action == "restart" || !s.Enabled {
 			if s.Pending != nil {
-				s.Config, s.Pending = *s.Pending, nil
+				op := newBackupOperation("backup", "", true)
+				op.ApplyPending = true
+				if err := m.beginOperation(ctx, cm, id, s, op); err != nil {
+					return Server{}, err
+				}
+				m.mu.Unlock()
+				locked = false
+				if err := m.runOperation(ctx, id, op); err != nil {
+					return Server{}, err
+				}
+				return m.Get(ctx, id)
 			}
 			s.Revision = rand.Text()
 		}
-		s.Enabled = true
+		s.Enabled, s.Started = true, true
 	default:
 		return Server{}, fmt.Errorf("%w: unknown action %q", ErrInvalid, action)
 	}
@@ -362,6 +388,9 @@ func (m *Manager) Delete(ctx context.Context, id, confirmation string) error {
 	cm, s, err := m.load(ctx, id)
 	if err != nil {
 		return err
+	}
+	if s.Operation != nil {
+		return fmt.Errorf("%w: maintenance in progress", ErrConflict)
 	}
 	if confirmation != s.Config.Name {
 		return fmt.Errorf("%w: server name does not match", ErrInvalid)
@@ -390,8 +419,13 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		if err == nil {
 			if s.Deleting {
 				err = m.remove(ctx, cm, id)
+			} else if s.Operation != nil {
+				m.resumeOperation(ctx, id, *s.Operation)
 			} else {
 				err = m.sync(ctx, id, s)
+				if err == nil {
+					err = m.scheduleBackup(ctx, cm, id, s)
+				}
 			}
 		}
 		if err != nil {

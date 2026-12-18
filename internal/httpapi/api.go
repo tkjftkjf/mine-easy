@@ -50,6 +50,10 @@ func New(manager *servers.Manager, passwordHash string) http.Handler {
 	mux.HandleFunc("GET /api/servers/{id}", a.get)
 	mux.HandleFunc("PUT /api/servers/{id}", a.save)
 	mux.HandleFunc("DELETE /api/servers/{id}", a.delete)
+	mux.HandleFunc("GET /api/servers/{id}/backups", a.backups)
+	mux.HandleFunc("POST /api/servers/{id}/backups", a.backup)
+	mux.HandleFunc("DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup)
+	mux.HandleFunc("POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup)
 	for _, action := range []string{"start", "stop", "restart", "cancel"} {
 		mux.HandleFunc("POST /api/servers/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
 			server, err := a.manager.Action(r.Context(), r.PathValue("id"), action)
@@ -153,6 +157,29 @@ func (a *api) delete(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, http.StatusOK, map[string]bool{"ok": true},
 		a.manager.Delete(r.Context(), r.PathValue("id"), request.Confirmation))
+}
+
+func (a *api) backups(w http.ResponseWriter, r *http.Request) {
+	list, err := a.manager.Backups(r.Context(), r.PathValue("id"))
+	if list == nil {
+		list = []servers.Backup{}
+	}
+	respond(w, http.StatusOK, list, err)
+}
+
+func (a *api) backup(w http.ResponseWriter, r *http.Request) {
+	backup, err := a.manager.Backup(r.Context(), r.PathValue("id"))
+	respond(w, http.StatusCreated, backup, err)
+}
+
+func (a *api) deleteBackup(w http.ResponseWriter, r *http.Request) {
+	err := a.manager.DeleteBackup(r.Context(), r.PathValue("id"), r.PathValue("backup"))
+	respond(w, http.StatusOK, map[string]bool{"ok": true}, err)
+}
+
+func (a *api) restoreBackup(w http.ResponseWriter, r *http.Request) {
+	err := a.manager.Restore(r.Context(), r.PathValue("id"), r.PathValue("backup"))
+	respond(w, http.StatusOK, map[string]bool{"ok": true}, err)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
