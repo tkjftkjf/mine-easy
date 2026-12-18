@@ -37,7 +37,8 @@ export interface Project {
 
 export interface Server {
   id: string
-  status: 'Running' | 'Starting' | 'Disabled' | 'Failed'
+  status: 'Running' | 'Starting' | 'Disabled' | 'Failed' | 'Maintenance'
+  operation?: 'backup' | 'restore' | 'delete' | 'apply'
   config: Config
   pending?: Config
   error?: string

@@ -29,7 +29,7 @@ export function ServersPage() {
       {servers.map(server => <li key={server.id}><Card className="h-full">
         <CardHeader>
           <CardTitle><h2 className="truncate">{server.config.name}</h2></CardTitle>
-          <CardAction><StatusBadge status={server.status} /></CardAction>
+          <CardAction><StatusBadge status={server.status} operation={server.operation} /></CardAction>
           <CardDescription>{server.config.type === 'FABRIC' ? 'Fabric' : 'Vanilla'} · {server.config.version}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">

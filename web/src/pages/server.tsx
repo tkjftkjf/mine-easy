@@ -42,7 +42,7 @@ export function ServerPage() {
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 tabIndex={-1} className="truncate text-2xl font-bold tracking-tight outline-none">{server.config.name}</h1>
-          <StatusBadge status={server.status} />
+          <StatusBadge status={server.status} operation={server.operation} />
           {changes > 0 && <Badge variant="outline" className="border-warning text-warning">대기 변경 {changes}</Badge>}
         </div>
         <Address address={hostname(server.config, domain)} />
@@ -139,7 +139,7 @@ function SettingsForm({ server }: { server: Server }) {
         </div>)}</dl>
       </CardContent>
     </Card>}
-    {!editable && <Alert><AlertDescription>{server.status === 'Failed' ? '실패 상태에서는 설정을 변경할 수 없습니다.' : '서버 시작이 완료되면 설정을 변경할 수 있습니다.'}</AlertDescription></Alert>}
+    {!editable && <Alert><AlertDescription>{server.status === 'Failed' ? '실패 상태에서는 설정을 변경할 수 없습니다.' : server.status === 'Maintenance' ? '백업·복원 작업이 끝나면 설정을 변경할 수 있습니다.' : '서버 시작이 완료되면 설정을 변경할 수 있습니다.'}</AlertDescription></Alert>}
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault()
       if (!dirty || !editable || busy) return

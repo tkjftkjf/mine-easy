@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
-export const statuses = { Running: '실행 중', Starting: '시작 중', Disabled: '중지됨', Failed: '실패' }
+export const statuses = { Running: '실행 중', Starting: '시작 중', Disabled: '중지됨', Failed: '실패', Maintenance: '작업 중' }
+const operations = { backup: '백업 중', restore: '복원 중', delete: '백업 삭제 중', apply: '변경 적용 중' }
 const tones = {
   Running: 'bg-success/15 text-success',
   Starting: 'bg-warning/15 text-warning',
   Disabled: 'bg-muted text-muted-foreground',
   Failed: 'bg-destructive/15 text-destructive',
+  Maintenance: 'bg-warning/15 text-warning',
 }
 
 export function Brand() {
@@ -33,8 +35,8 @@ export function StatusDot({ status, className }: { status: Server['status']; cla
   return <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full bg-current', tones[status].split(' ')[1], className)} />
 }
 
-export function StatusBadge({ status }: { status: Server['status'] }) {
-  return <Badge className={tones[status]}><StatusDot status={status} />{statuses[status]}</Badge>
+export function StatusBadge({ status, operation }: Pick<Server, 'status' | 'operation'>) {
+  return <Badge className={tones[status]}><StatusDot status={status} />{status === 'Maintenance' && operation ? operations[operation] : statuses[status]}</Badge>
 }
 
 export function Address({ address }: { address: string }) {
