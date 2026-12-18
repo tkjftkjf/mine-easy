@@ -50,7 +50,8 @@ export function ServerPage() {
       <div className="flex flex-wrap gap-2"><Power server={server} busy={busy} restart action={action => serverAction(server.id, action)} /></div>
     </header>
     {backupProgress && <Alert role="status"><AlertDescription>변경 적용 전 자동 백업을 진행 중입니다…</AlertDescription></Alert>}
-    {server.error && <Alert variant="destructive" role="alert"><TriangleAlert /><AlertDescription className="break-words">{server.error}</AlertDescription></Alert>}
+    {server.status === 'Deleting' ? <Alert role="status"><AlertDescription className="break-words">서버를 삭제하는 중입니다. 끝나면 목록에서 사라집니다.{server.error && ' (' + server.error + ')'}</AlertDescription></Alert> :
+      server.error && <Alert variant="destructive" role="alert"><TriangleAlert /><AlertDescription className="break-words">{server.error}</AlertDescription></Alert>}
     <Section title="서버 설정"><SettingsPage /></Section>
     {server.config.type === 'FABRIC' && <Section title="Fabric 모드"><ModsPage /></Section>}
     <Section title="백업"><BackupsPage /></Section>
@@ -78,7 +79,7 @@ function DeleteServer({ server }: { server: Server }) {
   const [confirmation, setConfirmation] = useState('')
   const [submitted, setSubmitted] = useState(false)
   return <Dialog onOpenChange={open => { if (open) { setConfirmation(''); setSubmitted(false) } }}>
-    <DialogTrigger asChild><Button variant="destructive" disabled={busy}><Trash2 /> 서버 삭제</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="destructive" disabled={busy || server.status === 'Deleting'}><Trash2 /> 서버 삭제</Button></DialogTrigger>
     <DialogContent>
       <form className="grid gap-4" onSubmit={event => {
         event.preventDefault()
@@ -175,7 +176,7 @@ function ModsPage() {
 function BackupsPage() {
   const server = useServer()
   const { busy, run, backupRevision, setBackupRevision, backupError } = useApp()
-  return <Backups id={server.id} busy={busy} revision={backupRevision} onError={backupError}
+  return <Backups id={server.id} busy={busy || server.status === 'Deleting'} revision={backupRevision} onError={backupError}
     run={work => run(async () => {
       try {
         await work()
