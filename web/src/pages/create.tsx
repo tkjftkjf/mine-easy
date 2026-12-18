@@ -42,7 +42,7 @@ export function CreatePage() {
         await refresh()
       })} /> : <p role="status" className="text-muted-foreground">서버 정보를 불러오는 중…</p>}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" disabled={busy} onClick={() => void navigate({ to: '/servers/$id', params: { id: created } })}>완료</Button>
+        <Button variant="outline" disabled={busy} onClick={() => void navigate({ to: '/servers/$id', params: { id: created } })}>{server?.config.mods?.length ? '완료' : '모드 없이 계속하기'}</Button>
         <Button disabled={busy || !server} onClick={() => {
           serverAction(created, 'start')
           void navigate({ to: '/servers/$id', params: { id: created } })
