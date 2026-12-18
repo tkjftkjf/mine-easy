@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mine-easy.name" . }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mine-easy.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        {{- include "mine-easy.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+    spec:
+      serviceAccountName: {{ include "mine-easy.name" . }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ADMIN_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "adminPassword.existingSecret is required" .Values.adminPassword.existingSecret | quote }}
+                  key: {{ required "adminPassword.secretKey is required" .Values.adminPassword.secretKey | quote }}
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: BASE_DOMAIN
+              value: {{ required "baseDomain is required" .Values.baseDomain | quote }}
+            - name: DEFAULT_CPU
+              value: {{ .Values.minecraft.defaultCPU | quote }}
+            - name: DEFAULT_HEAP
+              value: {{ .Values.minecraft.defaultHeap | quote }}
+            - name: DEFAULT_STORAGE
+              value: {{ .Values.minecraft.defaultStorage | quote }}
+            - name: STORAGE_CLASS
+              value: {{ .Values.minecraft.storageClass | quote }}
+            - name: BACKUP_STORAGE
+              value: {{ .Values.minecraft.backupStorage | quote }}
+            - name: MINECRAFT_IMAGE
+              value: {{ .Values.minecraft.image | quote }}
+            - name: EULA
+              value: {{ .Values.minecraft.eula | toString | upper | quote }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mine-easy.name" . }}
+spec:
+  selector:
+    {{- include "mine-easy.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mine-easy-servers
+data: {}

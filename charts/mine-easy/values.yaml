@@ -1,0 +1,43 @@
+image:
+  repository: ghcr.io/tkjftkjf/mine-easy
+  # Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+adminPassword:
+  # The Secret must exist in the release namespace and contain a bcrypt hash.
+  existingSecret: mine-easy-admin
+  secretKey: password-hash
+
+baseDomain: mine.gistory.me.kr
+
+minecraft:
+  defaultCPU: "1"
+  defaultHeap: 2G
+  defaultStorage: 10Gi
+  # Empty uses the cluster's default StorageClass.
+  storageClass: ""
+  backupStorage: 10Gi
+  image: itzg/minecraft-server:java21
+  # Set to true only after accepting the Minecraft EULA.
+  eula: false
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  tls:
+    enabled: true
+    existingSecret: mine-easy-tls
+
+router:
+  image:
+    repository: itzg/mc-router
+    tag: "1.57.4"
+    pullPolicy: IfNotPresent
+  service:
+    # Use ClusterIP behind an existing TCP proxy, or NodePort for direct node access.
+    type: LoadBalancer
+    port: 25565
+    nodePort: null
+    annotations: {}

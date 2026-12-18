@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mine-easy.name" . }}-router
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "mine-easy.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: router
+  template:
+    metadata:
+      labels:
+        {{- include "mine-easy.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: router
+    spec:
+      serviceAccountName: {{ include "mine-easy.name" . }}-router
+      containers:
+        - name: mc-router
+          image: {{ printf "%s:%s" .Values.router.image.repository .Values.router.image.tag | quote }}
+          imagePullPolicy: {{ .Values.router.image.pullPolicy }}
+          args:
+            - --in-kube-cluster
+          env:
+            - name: KUBE_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          ports:
+            - name: minecraft
+              containerPort: 25565
+          readinessProbe:
+            tcpSocket:
+              port: minecraft
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mine-easy.name" . }}-router
+  {{- with .Values.router.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.router.service.type }}
+  selector:
+    {{- include "mine-easy.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: router
+  ports:
+    - name: minecraft
+      protocol: TCP
+      port: {{ .Values.router.service.port }}
+      targetPort: minecraft
+      {{- if and (has .Values.router.service.type (list "NodePort" "LoadBalancer")) .Values.router.service.nodePort }}
+      nodePort: {{ .Values.router.service.nodePort }}
+      {{- end }}

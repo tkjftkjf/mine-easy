@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mine-easy
+description: Web management and TCP routing for Minecraft Java servers
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
