@@ -1,0 +1,902 @@
+openapi: 3.1.0
+info:
+  title: mine-easy API
+  version: 0.1.0
+  description: |
+    JSON API of the mine-easy control plane. Every error response has the shape
+    `{"error": "<message>"}`. Unknown paths return 404 and known paths requested
+    with an unsupported method return 405, both with that shape.
+
+    Mutating requests (POST, PUT, DELETE) carrying a cross-origin `Sec-Fetch-Site`
+    or `Origin` header are refused with 403. Request bodies are limited to 32 KiB
+    and JSON bodies must use `Content-Type: application/json`.
+security:
+  - sessionCookie: []
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: The process is serving requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/session:
+    get:
+      operationId: getSession
+      summary: Report the session state and the defaults for new servers
+      security: []
+      responses:
+        "200":
+          description: Current session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+  /api/openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: This specification
+      security: []
+      responses:
+        "200":
+          description: OpenAPI document.
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /api/login:
+    post:
+      operationId: login
+      summary: Start a session with the deployment password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in. Sets the `__Host-mine-easy` session cookie.
+          headers:
+            Set-Cookie:
+              description: HttpOnly, Secure, SameSite=Strict session cookie valid for 12 hours.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Authenticated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      security: []
+      responses:
+        "200":
+          description: Logged out; the session cookie is cleared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Authenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/servers:
+    get:
+      operationId: listServers
+      summary: List servers
+      responses:
+        "200":
+          description: All servers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Server"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createServer
+      summary: Create a server in the disabled state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Config"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    get:
+      operationId: getServer
+      summary: Get one server
+      responses:
+        "200":
+          description: The server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateServer
+      summary: Replace a server's configuration; changes to a running server are staged as pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Config"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteServer
+      summary: Delete a server and its resources
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmation]
+              additionalProperties: false
+              properties:
+                confirmation:
+                  type: string
+                  description: Must equal the server's configured name.
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/start:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    post:
+      operationId: startServer
+      summary: Enable a server; pending changes are applied first
+      responses:
+        "200":
+          description: The server after the action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    post:
+      operationId: stopServer
+      summary: Disable a server
+      responses:
+        "200":
+          description: The server after the action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/restart:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    post:
+      operationId: restartServer
+      summary: Restart an enabled server; pending changes are applied first
+      responses:
+        "200":
+          description: The server after the action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    post:
+      operationId: cancelPending
+      summary: Discard pending configuration changes
+      responses:
+        "200":
+          description: The server after the action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/backups:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    get:
+      operationId: listBackups
+      summary: List backups of a server
+      responses:
+        "200":
+          description: Backups, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Backup"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createBackup
+      summary: Start a manual backup
+      responses:
+        "201":
+          description: Backup created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Backup"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/backups/{backup}:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+      - $ref: "#/components/parameters/BackupID"
+    delete:
+      operationId: deleteBackup
+      summary: Delete a backup
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/backups/{backup}/restore:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+      - $ref: "#/components/parameters/BackupID"
+    post:
+      operationId: restoreBackup
+      summary: Restore a backup over the server's world
+      responses:
+        "200":
+          description: Restore finished.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/logs:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+      - name: tailLines
+        in: query
+        description: Lines counted from the end of the log. Clamped to 1..5000.
+        schema:
+          type: integer
+          default: 500
+      - name: follow
+        in: query
+        description: Keep the response open and stream new lines until the client disconnects or the pod log ends.
+        schema:
+          type: boolean
+          default: false
+      - name: previous
+        in: query
+        description: Read the previous container instance, for crash loops.
+        schema:
+          type: boolean
+          default: false
+    get:
+      operationId: getLogs
+      summary: Game container log of the server's pod
+      description: |
+        Returns the `minecraft` container log as UTF-8 text. A follow stream can be cut
+        when the server's 20-minute response timeout ends it; reconnect to resume.
+      responses:
+        "200":
+          description: Log text.
+          content:
+            "text/plain; charset=utf-8":
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/mods:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    get:
+      operationId: listMods
+      summary: Mods of the server, including pending changes
+      responses:
+        "200":
+          description: Installed mods.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Mod"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: installMod
+      summary: Install a Modrinth mod on a Fabric server
+      description: An explicit `versionId` is pinned so updates leave it alone. Without it, the latest compatible version is installed unpinned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstallModRequest"
+      responses:
+        "200":
+          description: The server with the mod staged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/ModrinthUnavailable"
+  /api/servers/{id}/mods/search:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+      - name: q
+        in: query
+        description: Free-text search.
+        schema:
+          type: string
+    get:
+      operationId: searchMods
+      summary: Search Modrinth for Fabric server mods matching the server's Minecraft version
+      responses:
+        "200":
+          description: Matching projects.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModProject"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/ModrinthUnavailable"
+  /api/servers/{id}/mods/update:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    post:
+      operationId: updateMods
+      summary: Move unpinned mods to their latest compatible versions
+      responses:
+        "200":
+          description: The server with the updates staged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/ModrinthUnavailable"
+  /api/servers/{id}/mods/{project}:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+      - $ref: "#/components/parameters/ProjectID"
+    delete:
+      operationId: removeMod
+      summary: Remove a mod
+      responses:
+        "200":
+          description: The server with the mod removed from the staged configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/mods/{project}/pin:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+      - $ref: "#/components/parameters/ProjectID"
+    put:
+      operationId: pinMod
+      summary: Pin or unpin a mod so updates leave it alone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PinModRequest"
+      responses:
+        "200":
+          description: The server with the pin staged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-mine-easy
+      description: Session cookie issued by POST /api/login.
+  parameters:
+    ServerID:
+      name: id
+      in: path
+      required: true
+      description: Server ID as returned by the API.
+      schema:
+        type: string
+    BackupID:
+      name: backup
+      in: path
+      required: true
+      schema:
+        type: string
+    ProjectID:
+      name: project
+      in: path
+      required: true
+      description: Modrinth project ID of an installed mod.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Malformed request, invalid configuration, or a rejected precondition such as a missing EULA.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Missing or expired session.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Cross-origin mutating request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Unknown server, backup, mod, or route.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: The server is busy with maintenance or deletion, stopped, still starting, or the request collides with existing state.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: Body larger than 32 KiB.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: "JSON body without `Content-Type: application/json`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Login rate limit reached. Retry-After gives the wait in seconds.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ModrinthUnavailable:
+      description: Modrinth could not be reached or returned an error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: Unexpected failure. The details are logged server-side.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          const: true
+    Authenticated:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated:
+          type: boolean
+    Session:
+      type: object
+      required: [authenticated, baseDomain, defaults]
+      properties:
+        authenticated:
+          type: boolean
+        baseDomain:
+          type: string
+        defaults:
+          $ref: "#/components/schemas/Config"
+    LoginRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 72
+    Server:
+      type: object
+      required: [id, status, config]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [Running, Starting, Disabled, Failed, Maintenance]
+        operation:
+          description: Present only while status is Maintenance.
+          type: string
+          enum: [backup, restore, delete, apply]
+        config:
+          $ref: "#/components/schemas/Config"
+        pending:
+          description: Configuration that applies on the next start or restart. Absent when nothing is pending.
+          $ref: "#/components/schemas/Config"
+        error:
+          description: Present when status is Failed.
+          type: string
+    Config:
+      type: object
+      description: Server configuration. Requests may omit fields; responses always include all of them.
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        subdomain:
+          type: string
+        type:
+          type: string
+          example: VANILLA
+        version:
+          type: string
+          example: 26.4.1
+        mode:
+          type: string
+          example: survival
+        difficulty:
+          type: string
+          example: normal
+        maxPlayers:
+          type: integer
+        seed:
+          type: string
+        pvp:
+          type: boolean
+        hardcore:
+          type: boolean
+        viewDistance:
+          type: integer
+        simulationDistance:
+          type: integer
+        spawnProtection:
+          type: integer
+        allowFlight:
+          type: boolean
+        motd:
+          type: string
+        cpu:
+          type: string
+          example: "1"
+        heap:
+          type: string
+          example: 2G
+        storage:
+          type: string
+          example: 10Gi
+        mods:
+          type: array
+          items:
+            $ref: "#/components/schemas/Mod"
+    Mod:
+      type: object
+      required: [projectId, versionId, title, versionNumber, pinned]
+      properties:
+        projectId:
+          type: string
+        versionId:
+          type: string
+        title:
+          type: string
+        versionNumber:
+          type: string
+        pinned:
+          type: boolean
+    ModProject:
+      type: object
+      required: [id, slug, title, description, iconUrl, serverSide]
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        iconUrl:
+          type: string
+        serverSide:
+          type: string
+    InstallModRequest:
+      type: object
+      required: [projectId]
+      additionalProperties: false
+      properties:
+        projectId:
+          type: string
+        versionId:
+          type: string
+    PinModRequest:
+      type: object
+      required: [pinned]
+      additionalProperties: false
+      properties:
+        pinned:
+          type: boolean
+    Backup:
+      type: object
+      required: [id, createdAt, automatic]
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        automatic:
+          type: boolean

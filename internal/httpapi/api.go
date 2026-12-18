@@ -19,9 +19,17 @@ import (
 const maxBody = 32 << 10
 
 type api struct {
-	manager  *servers.Manager
-	auth     *auth
-	modrinth *modrinth.Client
+	manager    *servers.Manager
+	auth       *auth
+	modrinth   *modrinth.Client
+	baseDomain string
+	defaults   servers.Config
+}
+
+// route is one entry of the route table. openapi.yaml must describe exactly these patterns.
+type route struct {
+	pattern string
+	handler http.HandlerFunc
 }
 
 func New(manager *servers.Manager, passwordHash string) http.Handler {
@@ -30,8 +38,8 @@ func New(manager *servers.Manager, passwordHash string) http.Handler {
 
 func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Client) http.Handler {
 	a := &api{manager: manager, auth: newAuth(passwordHash), modrinth: mods}
-	baseDomain := strings.TrimSuffix(os.Getenv("BASE_DOMAIN"), ".")
-	defaults := servers.Config{
+	a.baseDomain = strings.TrimSuffix(os.Getenv("BASE_DOMAIN"), ".")
+	a.defaults = servers.Config{
 		Type: "VANILLA", Version: "26.4.1", Mode: "survival", Difficulty: "normal",
 		MaxPlayers: 20, PVP: true, ViewDistance: 10, SimulationDistance: 10, SpawnProtection: 16,
 		CPU: envOr("DEFAULT_CPU", "1"), Heap: envOr("DEFAULT_HEAP", "2G"),
@@ -39,39 +47,8 @@ func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Cl
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	})
-	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, struct {
-			Authenticated bool           `json:"authenticated"`
-			BaseDomain    string         `json:"baseDomain"`
-			Defaults      servers.Config `json:"defaults"`
-		}{a.auth.authenticated(r), baseDomain, defaults})
-	})
-	mux.HandleFunc("POST /api/login", a.auth.login)
-	mux.HandleFunc("POST /api/logout", a.auth.logout)
-	mux.HandleFunc("GET /api/servers", a.list)
-	mux.HandleFunc("POST /api/servers", a.save)
-	mux.HandleFunc("GET /api/servers/{id}", a.get)
-	mux.HandleFunc("PUT /api/servers/{id}", a.save)
-	mux.HandleFunc("DELETE /api/servers/{id}", a.delete)
-	mux.HandleFunc("GET /api/servers/{id}/backups", a.backups)
-	mux.HandleFunc("POST /api/servers/{id}/backups", a.backup)
-	mux.HandleFunc("DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup)
-	mux.HandleFunc("POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup)
-	mux.HandleFunc("GET /api/servers/{id}/logs", a.logs)
-	mux.HandleFunc("GET /api/servers/{id}/mods", a.listMods)
-	mux.HandleFunc("GET /api/servers/{id}/mods/search", a.searchMods)
-	mux.HandleFunc("POST /api/servers/{id}/mods", a.installMod)
-	mux.HandleFunc("POST /api/servers/{id}/mods/update", a.updateMods)
-	mux.HandleFunc("DELETE /api/servers/{id}/mods/{project}", a.removeMod)
-	mux.HandleFunc("PUT /api/servers/{id}/mods/{project}/pin", a.pinMod)
-	for _, action := range []string{"start", "stop", "restart", "cancel"} {
-		mux.HandleFunc("POST /api/servers/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
-			server, err := a.manager.Action(r.Context(), r.PathValue("id"), action)
-			respond(w, http.StatusOK, server, err)
-		})
+	for _, rt := range a.routes() {
+		mux.HandleFunc(rt.pattern, rt.handler)
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +63,7 @@ func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Cl
 			return
 		}
 		switch r.URL.Path {
-		case "/healthz", "/api/session", "/api/login", "/api/logout":
+		case "/healthz", "/api/session", "/api/openapi.yaml", "/api/login", "/api/logout":
 		default:
 			if !a.auth.authenticated(r) {
 				writeError(w, http.StatusUnauthorized, "authentication required")
@@ -104,6 +81,48 @@ func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Cl
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// routes is the single route table; the OpenAPI drift test reads it.
+func (a *api) routes() []route {
+	routes := []route{
+		{"GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		}},
+		{"GET /api/session", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, struct {
+				Authenticated bool           `json:"authenticated"`
+				BaseDomain    string         `json:"baseDomain"`
+				Defaults      servers.Config `json:"defaults"`
+			}{a.auth.authenticated(r), a.baseDomain, a.defaults})
+		}},
+		{"GET /api/openapi.yaml", serveOpenAPI},
+		{"POST /api/login", a.auth.login},
+		{"POST /api/logout", a.auth.logout},
+		{"GET /api/servers", a.list},
+		{"POST /api/servers", a.save},
+		{"GET /api/servers/{id}", a.get},
+		{"PUT /api/servers/{id}", a.save},
+		{"DELETE /api/servers/{id}", a.delete},
+		{"GET /api/servers/{id}/backups", a.backups},
+		{"POST /api/servers/{id}/backups", a.backup},
+		{"DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup},
+		{"POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup},
+		{"GET /api/servers/{id}/logs", a.logs},
+		{"GET /api/servers/{id}/mods", a.listMods},
+		{"GET /api/servers/{id}/mods/search", a.searchMods},
+		{"POST /api/servers/{id}/mods", a.installMod},
+		{"POST /api/servers/{id}/mods/update", a.updateMods},
+		{"DELETE /api/servers/{id}/mods/{project}", a.removeMod},
+		{"PUT /api/servers/{id}/mods/{project}/pin", a.pinMod},
+	}
+	for _, action := range []string{"start", "stop", "restart", "cancel"} {
+		routes = append(routes, route{"POST /api/servers/{id}/" + action, func(w http.ResponseWriter, r *http.Request) {
+			server, err := a.manager.Action(r.Context(), r.PathValue("id"), action)
+			respond(w, http.StatusOK, server, err)
+		}})
+	}
+	return routes
 }
 
 // Check browser-managed headers, including same-site requests from sibling
