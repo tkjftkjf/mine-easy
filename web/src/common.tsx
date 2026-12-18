@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
-export const statuses = { Running: '실행 중', Starting: '시작 중', Disabled: '중지됨', Failed: '실패', Maintenance: '작업 중' }
+export const statuses = { Running: '실행 중', Starting: '시작 중', Disabled: '중지됨', Failed: '실패', Maintenance: '작업 중', Deleting: '삭제 중' }
 const operations = { backup: '백업 중', restore: '복원 중', delete: '백업 삭제 중', apply: '변경 적용 중' }
 const tones = {
   Running: 'bg-success/15 text-success',
@@ -15,6 +15,7 @@ const tones = {
   Disabled: 'bg-muted text-muted-foreground',
   Failed: 'bg-destructive/15 text-destructive',
   Maintenance: 'bg-warning/15 text-warning',
+  Deleting: 'bg-destructive/15 text-destructive',
 }
 
 export function Brand() {

@@ -33,11 +33,13 @@ export interface Project {
   slug: string
   title: string
   description: string
+  iconUrl: string
+  serverSide: string
 }
 
 export interface Server {
   id: string
-  status: 'Running' | 'Starting' | 'Disabled' | 'Failed' | 'Maintenance'
+  status: 'Running' | 'Starting' | 'Disabled' | 'Failed' | 'Maintenance' | 'Deleting'
   operation?: 'backup' | 'restore' | 'delete' | 'apply'
   config: Config
   pending?: Config

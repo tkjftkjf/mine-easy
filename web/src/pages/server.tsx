@@ -139,7 +139,7 @@ function SettingsForm({ server }: { server: Server }) {
         </div>)}</dl>
       </CardContent>
     </Card>}
-    {!editable && <Alert><AlertDescription>{server.status === 'Failed' ? '실패 상태에서는 설정을 변경할 수 없습니다.' : server.status === 'Maintenance' ? '백업·복원 작업이 끝나면 설정을 변경할 수 있습니다.' : '서버 시작이 완료되면 설정을 변경할 수 있습니다.'}</AlertDescription></Alert>}
+    {!editable && <Alert><AlertDescription>{server.status === 'Failed' ? '실패 상태에서는 설정을 변경할 수 없습니다.' : server.status === 'Maintenance' ? '백업·복원 작업이 끝나면 설정을 변경할 수 있습니다.' : server.status === 'Deleting' ? '서버를 삭제하는 중입니다.' : '서버 시작이 완료되면 설정을 변경할 수 있습니다.'}</AlertDescription></Alert>}
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault()
       if (!dirty || !editable || busy) return
