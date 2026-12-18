@@ -188,6 +188,10 @@ func (m *Manager) runOperation(ctx context.Context, id string, op backupOperatio
 			config := s.Backups[s.backupIndex(op.Backup.ID)].Config
 			config.Name, config.Subdomain = s.Config.Name, s.Config.Subdomain
 			config.CPU, config.Heap, config.Storage = s.Config.CPU, s.Config.Heap, s.Config.Storage
+			// The backup's icon is restored only if its entry survived pruning; otherwise the server runs without an icon.
+			if _, ok := cm.BinaryData[iconKey(config.IconHash)]; !ok {
+				config.IconHash = ""
+			}
 			s.Config, s.Pending, s.Revision = config, nil, rand.Text()
 			s.RestoreBlocked = false
 		case "delete":
