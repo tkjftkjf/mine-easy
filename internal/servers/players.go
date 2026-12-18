@@ -149,7 +149,11 @@ func (m *Manager) pushPlayers(ctx context.Context, pod *core.Pod, id string, s s
 	}
 	ctx, cancel := context.WithTimeout(ctx, rconTimeout)
 	defer cancel()
-	conn, err := m.dialRCON(ctx, net.JoinHostPort(pod.Status.PodIP, rconPort), string(secret.Data["password"]))
+	addr := net.JoinHostPort(pod.Status.PodIP, rconPort)
+	if m.rconAddress != nil {
+		addr = m.rconAddress(pod.Status.PodIP)
+	}
+	conn, err := m.dialRCON(ctx, addr, string(secret.Data["password"]))
 	if err != nil {
 		return fmt.Errorf("connect RCON: %w", err)
 	}
@@ -211,6 +215,13 @@ func (m *Manager) reconcilePlayers(ctx context.Context, cm *core.ConfigMap, id s
 		return nil
 	}
 	return m.save(ctx, cm, *s)
+}
+
+// SetRCONAddress maps a pod IP to the address RCON dials. Callers outside the cluster use it with a port-forward.
+func (m *Manager) SetRCONAddress(address func(podIP string) string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rconAddress = address
 }
 
 // Players returns the desired state and whether the running server has it.

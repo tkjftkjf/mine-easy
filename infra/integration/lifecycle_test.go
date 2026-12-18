@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/tkjftkjf/mine-easy/internal/httpapi"
+	"github.com/tkjftkjf/mine-easy/internal/rcon"
 	"github.com/tkjftkjf/mine-easy/internal/servers"
 	"golang.org/x/crypto/bcrypt"
 	corev1 "k8s.io/api/core/v1"
@@ -308,6 +311,66 @@ func TestK3dServerLifecycle(t *testing.T) {
 	}
 	firstUID = restartedFirstUID
 
+	// Whitelist and op go to the running Pod over RCON. The Pod must keep its UID, and the files
+	// the server writes on the volume must show the change. Notch and jeb_ are real accounts, so
+	// online-mode lookups succeed.
+	// rconLocal is the local end of a port-forward to rconPodUID; a backup or restart replaces the Pod.
+	var rconLocal, rconPodUID string
+	manager.SetRCONAddress(func(string) string { return rconLocal })
+	forwardRCON := func(s instance) {
+		t.Helper()
+		pod, err := pods.Get(ctx, s.pod, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("read Minecraft Pod %s: %v", s.pod, err)
+		}
+		rconPodUID = string(pod.UID)
+		port := freePort(t)
+		cmd := exec.Command("kubectl", "--kubeconfig", kubeconfig, "--context", k3dContext,
+			"--namespace", ns.Name, "port-forward", "pod/"+s.pod, fmt.Sprintf("%d:25575", port))
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("start RCON port-forward to %s: %v", s.pod, err)
+		}
+		t.Cleanup(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+		rconLocal = fmt.Sprintf("127.0.0.1:%d", port)
+		secret, err := kube.CoreV1().Secrets(ns.Name).Get(ctx, s.name+"-rcon", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("read RCON Secret for %s: %v", s.name, err)
+		}
+		poll(t, ctx, "RCON login through port-forward to "+s.pod, 2*time.Minute, func(ctx context.Context) (bool, error) {
+			conn, err := rcon.Dial(ctx, rconLocal, string(secret.Data["password"]))
+			if err != nil {
+				return false, nil
+			}
+			defer conn.Close()
+			_, err = conn.Execute(ctx, "list")
+			return err == nil, nil
+		})
+	}
+	requirePlayerFiles := func(s instance, whitelisted, op string) {
+		t.Helper()
+		whitelist, err := mcExec(s.pod, "cat /data/whitelist.json")
+		if err != nil || !strings.Contains(whitelist, `"name": "`+whitelisted+`"`) {
+			t.Fatalf("whitelist.json in %s does not list %s: %v\n%s", s.pod, whitelisted, err, whitelist)
+		}
+		ops, err := mcExec(s.pod, "cat /data/ops.json")
+		if err != nil || !strings.Contains(ops, `"name": "`+op+`"`) {
+			t.Fatalf("ops.json in %s does not list %s: %v\n%s", s.pod, op, err, ops)
+		}
+	}
+	forwardRCON(first)
+	var players servers.PlayersStatus
+	request(ctx, http.MethodPut, first.path+"/players", servers.Players{
+		WhitelistEnabled: true, Whitelist: []string{"Notch"}, Ops: []string{"jeb_"},
+	}, http.StatusOK, &players)
+	if !players.Applied || players.Error != "" {
+		t.Fatalf("players on a running server = %+v, want applied without error", players)
+	}
+	requireUID(first.pod, firstUID, "whitelist and op edit")
+	requirePlayerFiles(first, "Notch", "jeb_")
+
 	// Write marker v2 after the backup, then restore the manual backup.
 	writeMarker(first, "v2")
 	request(ctx, http.MethodPost, first.path+"/backups/"+manual.ID+"/restore", nil, http.StatusOK, nil)
@@ -330,6 +393,42 @@ func TestK3dServerLifecycle(t *testing.T) {
 	if list := backups(first); len(list) != 0 {
 		t.Fatalf("expected no backups after deletion, got %d", len(list))
 	}
+
+	// After a restart the new Pod has no applied state until reconciliation pushes it again.
+	request(ctx, http.MethodPost, first.path+"/restart", nil, http.StatusOK, nil)
+	waitForRunning(first, 8*time.Minute)
+	playersPodUID := podUID(first.pod)
+	if playersPodUID == firstUID {
+		t.Fatal("restart did not replace the Pod for the players check")
+	}
+	firstUID = playersPodUID
+	forwardRCON(first)
+	request(ctx, http.MethodGet, first.path+"/players", nil, http.StatusOK, &players)
+	if players.Applied {
+		t.Fatal("players reported applied on a Pod that has not been synced")
+	}
+	// The first reconciliation of the day also starts the automatic daily backup, which stops
+	// and restarts the Pod. Keep reconciling and move the forward to whichever Pod is running.
+	poll(t, ctx, "players applied after reconciliation", 10*time.Minute, func(ctx context.Context) (bool, error) {
+		if err := manager.Reconcile(ctx); err != nil {
+			return false, err
+		}
+		request(ctx, http.MethodGet, first.path+"/players", nil, http.StatusOK, &players)
+		// The first reconciliation may also start a daily backup on the second server; wait for it too.
+		if players.Applied && status(ctx, second).Status == servers.Running {
+			return true, nil
+		}
+		if status(ctx, first).Status == servers.Running {
+			if pod, err := pods.Get(ctx, first.pod, metav1.GetOptions{}); err == nil && string(pod.UID) != rconPodUID {
+				forwardRCON(first)
+			}
+		}
+		return false, nil
+	})
+	if players.Error != "" {
+		t.Fatalf("players after restart: %+v", players)
+	}
+	requirePlayerFiles(first, "Notch", "jeb_")
 
 	// Delete both servers and wait for the reconciliation that finishes asynchronous deletion.
 	for _, s := range []instance{first, second} {
@@ -478,6 +577,16 @@ func authenticatedAPI(t *testing.T, ctx context.Context, manager *servers.Manage
 	request(ctx, http.MethodGet, "/api/servers", nil, http.StatusUnauthorized, nil)
 	request(ctx, http.MethodPost, "/api/login", map[string]string{"password": password}, http.StatusOK, nil)
 	return request
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
 }
 
 func poll(t *testing.T, ctx context.Context, description string, timeout time.Duration, condition wait.ConditionWithContextFunc) {

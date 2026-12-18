@@ -47,6 +47,7 @@ type Manager struct {
 	storageClass  string
 	backupStorage string
 	dialRCON      func(ctx context.Context, addr, password string) (rconClient, error)
+	rconAddress   func(podIP string) string
 	mu            sync.Mutex
 	workers       map[string]bool
 }
