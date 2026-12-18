@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+export const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 export const statuses = { Running: '실행 중', Starting: '시작 중', Disabled: '중지됨', Failed: '실패' }
 const tones = {
   Running: 'bg-success/15 text-success',

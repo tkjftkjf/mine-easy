@@ -5,7 +5,7 @@ import { api, type Backup, type Config, type Server } from '../api'
 import { hostname, useApp } from '../app'
 import { Backups } from '../backups'
 import { Mods } from '../mods'
-import { Address, Power, StatusBadge } from '../common'
+import { Address, dateFormat, Power, StatusBadge } from '../common'
 import { displayValue, fields, Settings, groups } from '../settings'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -21,8 +21,6 @@ export const sections = [
   { to: '/servers/$id/mods', label: '모드', fabric: true },
   { to: '/servers/$id/backups', label: '백업' },
 ] as const
-
-export const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
 export function useServer() {
   const { id } = useParams({ from: '/servers/$id' })
