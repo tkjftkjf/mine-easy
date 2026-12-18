@@ -20,7 +20,7 @@ minecraft:
   # Empty uses the cluster's default StorageClass.
   storageClass: ""
   backupStorage: 10Gi
-  image: itzg/minecraft-server:java21
+  image: itzg/minecraft-server:java25
   # Set to true only after accepting the Minecraft EULA.
   eula: false
 

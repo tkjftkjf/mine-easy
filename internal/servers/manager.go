@@ -70,7 +70,7 @@ func New(client kubernetes.Interface, namespace string) *Manager {
 	return &Manager{
 		client: client, namespace: namespace,
 		baseDomain:    strings.TrimSuffix(os.Getenv("BASE_DOMAIN"), "."),
-		image:         envDefault("MINECRAFT_IMAGE", "itzg/minecraft-server:java21"),
+		image:         envDefault("MINECRAFT_IMAGE", "itzg/minecraft-server:java25"),
 		eula:          os.Getenv("EULA") == "TRUE",
 		storageClass:  os.Getenv("STORAGE_CLASS"),
 		backupStorage: envDefault("BACKUP_STORAGE", "10Gi"),

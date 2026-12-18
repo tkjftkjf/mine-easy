@@ -23,7 +23,7 @@ func anchor(uid types.UID) *corev1.ConfigMap {
 
 func config(name string) servers.Config {
 	return servers.Config{
-		Name: name, Subdomain: name, Type: "VANILLA", Version: "1.21.4",
+		Name: name, Subdomain: name, Type: "VANILLA", Version: "26.4.1",
 		Mode: "survival", Difficulty: "normal", MaxPlayers: 10, PVP: true,
 		ViewDistance: 10, SimulationDistance: 10, SpawnProtection: 16,
 		MOTD: "Minecraft", CPU: "1", Heap: "2G", Storage: "10Gi",

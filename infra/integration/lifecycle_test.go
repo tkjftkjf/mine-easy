@@ -82,7 +82,7 @@ func TestK3dServerLifecycle(t *testing.T) {
 
 	t.Setenv("BASE_DOMAIN", ns.Name+".test")
 	t.Setenv("EULA", "TRUE")
-	t.Setenv("MINECRAFT_IMAGE", "itzg/minecraft-server:java21")
+	t.Setenv("MINECRAFT_IMAGE", "itzg/minecraft-server:java25")
 	t.Setenv("STORAGE_CLASS", "local-path")
 	t.Setenv("BACKUP_STORAGE", "1Gi")
 	manager := servers.New(kube, ns.Name)
@@ -179,13 +179,13 @@ func TestK3dServerLifecycle(t *testing.T) {
 	}
 
 	first := create(servers.Config{
-		Name: "Lifecycle Vanilla", Subdomain: "initial", Type: "VANILLA", Version: "1.21.4",
+		Name: "Lifecycle Vanilla", Subdomain: "initial", Type: "VANILLA", Version: "26.4.1",
 		Mode: "survival", Difficulty: "normal", MaxPlayers: 2, PVP: true,
 		ViewDistance: 3, SimulationDistance: 3, SpawnProtection: 16,
 		CPU: "1", Heap: "1G", Storage: "1Gi",
 	})
 	second := create(servers.Config{
-		Name: "Lifecycle Peer", Subdomain: "peer", Type: "VANILLA", Version: "1.21.4",
+		Name: "Lifecycle Peer", Subdomain: "peer", Type: "VANILLA", Version: "26.4.1",
 		Mode: "survival", Difficulty: "normal", MaxPlayers: 2, PVP: true,
 		ViewDistance: 3, SimulationDistance: 3, SpawnProtection: 16,
 		CPU: "1", Heap: "1G", Storage: "1Gi",
@@ -195,7 +195,7 @@ func TestK3dServerLifecycle(t *testing.T) {
 	request(ctx, http.MethodPost, first.path+"/start", nil, http.StatusOK, nil)
 	waitForRunning(first, 8*time.Minute)
 	tail := int64(400)
-	poll(t, ctx, "Vanilla 1.21.4 startup in Minecraft logs", 2*time.Minute, func(ctx context.Context) (bool, error) {
+	poll(t, ctx, "Vanilla 26.4.1 startup in Minecraft logs", 2*time.Minute, func(ctx context.Context) (bool, error) {
 		logs, err := pods.GetLogs(first.pod, &corev1.PodLogOptions{
 			Container: "minecraft", TailLines: &tail,
 		}).DoRaw(ctx)
@@ -203,7 +203,7 @@ func TestK3dServerLifecycle(t *testing.T) {
 			return false, nil
 		}
 		// Container logs can contain generated secrets. Check only fixed markers.
-		return bytes.Contains(logs, []byte("Starting minecraft server version 1.21.4")) &&
+		return bytes.Contains(logs, []byte("Starting minecraft server version 26.4.1")) &&
 			bytes.Contains(logs, []byte(`)! For help, type "help"`)), nil
 	})
 	assertRoute(first, first.config.Subdomain)

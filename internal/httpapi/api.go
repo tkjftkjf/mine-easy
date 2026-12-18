@@ -32,7 +32,7 @@ func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Cl
 	a := &api{manager: manager, auth: newAuth(passwordHash), modrinth: mods}
 	baseDomain := strings.TrimSuffix(os.Getenv("BASE_DOMAIN"), ".")
 	defaults := servers.Config{
-		Type: "VANILLA", Version: "1.21.4", Mode: "survival", Difficulty: "normal",
+		Type: "VANILLA", Version: "26.4.1", Mode: "survival", Difficulty: "normal",
 		MaxPlayers: 20, PVP: true, ViewDistance: 10, SimulationDistance: 10, SpawnProtection: 16,
 		CPU: envOr("DEFAULT_CPU", "1"), Heap: envOr("DEFAULT_HEAP", "2G"),
 		Storage: envOr("DEFAULT_STORAGE", "10Gi"),

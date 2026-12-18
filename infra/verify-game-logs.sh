@@ -14,7 +14,7 @@ verify_game_logs() (
 
   game_fail() { printf 'Minecraft log verification: %s\n' "$*" >&2; exit 1; }
 
-  local image=itzg/minecraft-server:java21
+  local image=itzg/minecraft-server:java25
   local map other level old_uid new_uid set_json patch logs deadline verified run_id
   game_argo_logs() {
     api --get --data-urlencode "namespace=$ns" --data-urlencode 'container=map' \
@@ -41,7 +41,7 @@ verify_game_logs() (
         {op: "test", path: "/metadata/resourceVersion", value: .metadata.resourceVersion},
         {op: "replace", path: "/spec/template/spec/containers/0", value: {
           name: "map", image: $image,
-          env: ({EULA: "TRUE", TYPE: "VANILLA", VERSION: "1.21.4", MEMORY: "768M",
+          env: ({EULA: "TRUE", TYPE: "VANILLA", VERSION: "26.4.1", MEMORY: "768M",
             VIEW_DISTANCE: "3", SIMULATION_DISTANCE: "3", ENABLE_RCON: "false"}
             + {LEVEL: $level} | to_entries | map({name: .key, value: .value})),
           volumeMounts: [{name: "world", mountPath: "/data"}]
