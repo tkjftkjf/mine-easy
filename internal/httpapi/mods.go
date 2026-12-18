@@ -177,7 +177,7 @@ func (a *api) removeMod(w http.ResponseWriter, r *http.Request) {
 	}
 	next := slices.DeleteFunc(slices.Clone(config.Mods), func(m servers.Mod) bool { return m.ProjectID == project })
 	if len(next) == len(config.Mods) {
-		respond(w, http.StatusOK, nil, servers.ErrNotFound)
+		respond(w, http.StatusOK, nil, fmt.Errorf("%w: mod %s is not installed", servers.ErrNotFound, project))
 		return
 	}
 	server, err := a.saveMods(r.Context(), id, config, next)
@@ -200,7 +200,7 @@ func (a *api) pinMod(w http.ResponseWriter, r *http.Request) {
 	next := slices.Clone(config.Mods)
 	index := slices.IndexFunc(next, func(m servers.Mod) bool { return m.ProjectID == project })
 	if index < 0 {
-		respond(w, http.StatusOK, nil, servers.ErrNotFound)
+		respond(w, http.StatusOK, nil, fmt.Errorf("%w: mod %s is not installed", servers.ErrNotFound, project))
 		return
 	}
 	next[index].Pinned = request.Pinned
