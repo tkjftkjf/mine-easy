@@ -1,0 +1,214 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/tkjftkjf/mine-easy/internal/servers"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+)
+
+const maxBody = 32 << 10
+
+type api struct {
+	manager *servers.Manager
+	auth    *auth
+}
+
+func New(manager *servers.Manager, passwordHash string) http.Handler {
+	a := &api{manager: manager, auth: newAuth(passwordHash)}
+	baseDomain := strings.TrimSuffix(os.Getenv("BASE_DOMAIN"), ".")
+	defaults := servers.Config{
+		Type: "VANILLA", Version: "1.21.4", Mode: "survival", Difficulty: "normal",
+		MaxPlayers: 20, PVP: true, ViewDistance: 10, SimulationDistance: 10, SpawnProtection: 16,
+		CPU: envOr("DEFAULT_CPU", "1"), Heap: envOr("DEFAULT_HEAP", "2G"),
+		Storage: envOr("DEFAULT_STORAGE", "10Gi"),
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, struct {
+			Authenticated bool           `json:"authenticated"`
+			BaseDomain    string         `json:"baseDomain"`
+			Defaults      servers.Config `json:"defaults"`
+		}{a.auth.authenticated(r), baseDomain, defaults})
+	})
+	mux.HandleFunc("POST /api/login", a.auth.login)
+	mux.HandleFunc("POST /api/logout", a.auth.logout)
+	mux.HandleFunc("GET /api/servers", a.list)
+	mux.HandleFunc("POST /api/servers", a.save)
+	mux.HandleFunc("GET /api/servers/{id}", a.get)
+	mux.HandleFunc("PUT /api/servers/{id}", a.save)
+	mux.HandleFunc("DELETE /api/servers/{id}", a.delete)
+	for _, action := range []string{"start", "stop", "restart", "cancel"} {
+		mux.HandleFunc("POST /api/servers/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
+			server, err := a.manager.Action(r.Context(), r.PathValue("id"), action)
+			respond(w, http.StatusOK, server, err)
+		})
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if isCrossOrigin(r) {
+			writeError(w, http.StatusForbidden, "cross-origin request denied")
+			return
+		}
+		if r.ContentLength > maxBody {
+			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return
+		}
+		switch r.URL.Path {
+		case "/healthz", "/api/session", "/api/login", "/api/logout":
+		default:
+			if !a.auth.authenticated(r) {
+				writeError(w, http.StatusUnauthorized, "authentication required")
+				return
+			}
+		}
+
+		handler, pattern := mux.Handler(r)
+		if pattern == "" {
+			// Preserve Allow for known routes while making routing errors JSON.
+			route := &routeErrorWriter{ResponseWriter: w}
+			handler.ServeHTTP(route, r)
+			writeError(w, route.status, http.StatusText(route.status))
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// Check browser-managed headers, including same-site requests from sibling
+// subdomains. Clients such as curl may omit both headers.
+func isCrossOrigin(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+	default:
+		return true
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		return err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, r.Host) ||
+			u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != ""
+	}
+	return false
+}
+
+type routeErrorWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *routeErrorWriter) WriteHeader(status int)      { w.status = status }
+func (w *routeErrorWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (a *api) list(w http.ResponseWriter, r *http.Request) {
+	list, err := a.manager.List(r.Context())
+	if list == nil {
+		list = []servers.Server{}
+	}
+	respond(w, http.StatusOK, list, err)
+}
+
+func (a *api) get(w http.ResponseWriter, r *http.Request) {
+	server, err := a.manager.Get(r.Context(), r.PathValue("id"))
+	respond(w, http.StatusOK, server, err)
+}
+
+func (a *api) save(w http.ResponseWriter, r *http.Request) {
+	var config servers.Config
+	if !decodeJSON(w, r, &config) {
+		return
+	}
+	if r.Method == http.MethodPost {
+		server, err := a.manager.Create(r.Context(), config)
+		respond(w, http.StatusCreated, server, err)
+		return
+	}
+	server, err := a.manager.Update(r.Context(), r.PathValue("id"), config)
+	respond(w, http.StatusOK, server, err)
+}
+
+func (a *api) delete(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Confirmation string `json:"confirmation"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	respond(w, http.StatusOK, map[string]bool{"ok": true},
+		a.manager.Delete(r.Context(), r.PathValue("id"), request.Confirmation))
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "expected application/json")
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	err := decoder.Decode(&target)
+	if err == nil {
+		err = decoder.Decode(new(json.RawMessage))
+		if target != nil && errors.Is(err, io.EOF) {
+			return true
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+	} else {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	}
+	return false
+}
+
+func respond(w http.ResponseWriter, status int, value any, err error) {
+	switch {
+	case err == nil:
+		writeJSON(w, status, value)
+	case errors.Is(err, servers.ErrNotFound), apierrors.IsNotFound(err):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, servers.ErrConflict), apierrors.IsConflict(err), apierrors.IsAlreadyExists(err):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, servers.ErrInvalid), apierrors.IsInvalid(err), apierrors.IsBadRequest(err):
+		writeError(w, http.StatusBadRequest, err.Error())
+	default:
+		log.Printf("server operation failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "server operation failed")
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func envOr(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
