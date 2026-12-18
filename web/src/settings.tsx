@@ -19,7 +19,7 @@ export const groups: { title: string; description: string; fields: Field[] }[] =
     { key: 'name', label: '서버 이름' },
     { key: 'subdomain', label: '서브도메인' },
     { key: 'type', label: '서버 유형', options: { VANILLA: 'Vanilla', FABRIC: 'Fabric' } },
-    { key: 'version', label: 'Minecraft 버전', hint: '예: 1.21.4' },
+    { key: 'version', label: 'Minecraft 버전', hint: '예: 26.4.1' },
     { key: 'motd', label: '서버 메시지 (MOTD)', optional: true },
   ] },
   { title: '게임 설정', description: '월드와 플레이 규칙을 설정합니다.', fields: [
