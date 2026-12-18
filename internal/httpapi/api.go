@@ -60,6 +60,7 @@ func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Cl
 	mux.HandleFunc("POST /api/servers/{id}/backups", a.backup)
 	mux.HandleFunc("DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup)
 	mux.HandleFunc("POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup)
+	mux.HandleFunc("GET /api/servers/{id}/logs", a.logs)
 	mux.HandleFunc("GET /api/servers/{id}/mods", a.listMods)
 	mux.HandleFunc("GET /api/servers/{id}/mods/search", a.searchMods)
 	mux.HandleFunc("POST /api/servers/{id}/mods", a.installMod)

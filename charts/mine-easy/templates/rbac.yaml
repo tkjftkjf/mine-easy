@@ -23,6 +23,9 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
   # Create cannot be limited by name, so the web may create any Secret in the namespace.
   - apiGroups: [""]
     resources: ["secrets"]
