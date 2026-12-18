@@ -36,4 +36,14 @@ type Config struct {
 	CPU                string `json:"cpu"`
 	Heap               string `json:"heap"`
 	Storage            string `json:"storage"`
+	Mods               []Mod  `json:"mods"`
+}
+
+// Mod is a Modrinth Fabric mod pinned to one version; Pinned mods are not updated.
+type Mod struct {
+	ProjectID     string `json:"projectId"`
+	VersionID     string `json:"versionId"`
+	Title         string `json:"title"`
+	VersionNumber string `json:"versionNumber"`
+	Pinned        bool   `json:"pinned"`
 }

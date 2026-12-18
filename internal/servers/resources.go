@@ -202,6 +202,14 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 		{Name: "MOTD", Value: c.MOTD},
 		{Name: "MEMORY", Value: strings.TrimSuffix(c.Heap, "i")},
 	}
+	if len(c.Mods) > 0 {
+		// itzg pins each project to the given version and removes entries dropped from the list.
+		projects := make([]string, 0, len(c.Mods))
+		for _, mod := range c.Mods {
+			projects = append(projects, mod.ProjectID+":"+mod.VersionID)
+		}
+		env = append(env, core.EnvVar{Name: "MODRINTH_PROJECTS", Value: strings.Join(projects, ",")})
+	}
 	for _, setting := range []struct {
 		name  string
 		value int

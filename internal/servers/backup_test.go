@@ -147,7 +147,7 @@ func TestRestartRetainsPendingSettingsWhenBackupCreationFails(t *testing.T) {
 	reloaded := servers.New(client, namespace)
 	got, err := reloaded.Get(ctx, server.ID)
 	must(t, err)
-	if got.Config != server.Config || got.Pending == nil || *got.Pending != pending {
+	if !reflect.DeepEqual(got.Config, server.Config) || got.Pending == nil || !reflect.DeepEqual(*got.Pending, pending) {
 		t.Fatalf("settings after failed restart = %+v, want original config and pending edit", got)
 	}
 	after := onlySet(t, client)
@@ -179,7 +179,7 @@ func TestRestoreRetainsCurrentServerAndResourceSettings(t *testing.T) {
 	must(t, err)
 	want := current
 	want.MOTD = server.Config.MOTD
-	if got.Config != want || got.Pending != nil {
+	if !reflect.DeepEqual(got.Config, want) || got.Pending != nil {
 		t.Fatalf("settings after restore = %+v, want %+v with no pending edit", got, want)
 	}
 }

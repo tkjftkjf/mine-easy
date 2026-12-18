@@ -135,7 +135,7 @@ func TestReconcileRecoversWorkloadWithNewOwner(t *testing.T) {
 	}
 	got, err := restarted.Get(ctx, server.ID)
 	must(t, err)
-	if got.Config != server.Config {
+	if !reflect.DeepEqual(got.Config, server.Config) {
 		t.Fatalf("recovered config = %+v, want %+v", got.Config, server.Config)
 	}
 	for _, claim := range claims.Items {
@@ -294,5 +294,51 @@ func TestCreateRejectsInvalidConfig(t *testing.T) {
 				t.Fatalf("invalid create left servers behind: %+v", list)
 			}
 		})
+	}
+}
+
+func TestModsRequireFabricAndStagePendingUntilRestart(t *testing.T) {
+	t.Setenv("BASE_DOMAIN", "mine.gistory.me.kr")
+	t.Setenv("EULA", "TRUE")
+	ctx := context.Background()
+	client := fake.NewSimpleClientset(anchor("owner-uid"))
+	manager := servers.New(client, namespace)
+	mods := []servers.Mod{{ProjectID: "fabric-api", VersionID: "v1"}, {ProjectID: "lithium", VersionID: "v2", Pinned: true}}
+
+	vanilla := config("vanilla")
+	vanilla.Mods = mods
+	if _, err := manager.Create(ctx, vanilla); err == nil {
+		t.Fatal("Create accepted mods on a VANILLA server")
+	}
+
+	fabric := config("fabric")
+	fabric.Type = "FABRIC"
+	fabric.Mods = mods
+	server, err := manager.Create(ctx, fabric)
+	must(t, err)
+	env := map[string]string{}
+	for _, e := range onlySet(t, client).Spec.Template.Spec.Containers[0].Env {
+		env[e.Name] = e.Value
+	}
+	if got := env["MODRINTH_PROJECTS"]; got != "fabric-api:v1,lithium:v2" {
+		t.Fatalf("MODRINTH_PROJECTS = %q", got)
+	}
+
+	_, err = manager.Action(ctx, server.ID, "start")
+	must(t, err)
+	before := onlySet(t, client)
+	before.Status.ReadyReplicas = 1
+	_, err = client.AppsV1().StatefulSets(namespace).UpdateStatus(ctx, &before, metav1.UpdateOptions{})
+	must(t, err)
+
+	update := server.Config
+	update.Mods = mods[:1]
+	got, err := manager.Update(ctx, server.ID, update)
+	must(t, err)
+	if got.Pending == nil || len(got.Pending.Mods) != 1 || len(got.Config.Mods) != 2 {
+		t.Fatalf("mod change on running server was not staged as pending: %+v", got)
+	}
+	if after := onlySet(t, client); !reflect.DeepEqual(before.Spec.Template, after.Spec.Template) {
+		t.Fatal("staging a mod change altered the running pod template")
 	}
 }

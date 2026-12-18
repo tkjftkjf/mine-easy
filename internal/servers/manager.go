@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -27,6 +29,8 @@ const (
 	routeAnnotation = "mc-router.itzg.me/externalServerName"
 )
 
+var modIdentifier = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 var (
 	ErrInvalid  = errors.New("invalid server request")
 	ErrConflict = errors.New("server conflict")
@@ -46,17 +50,17 @@ type Manager struct {
 }
 
 type settings struct {
-	Config   Config  `json:"config"`
-	Pending  *Config `json:"pending,omitempty"`
-	Enabled  bool    `json:"enabled"`
-	Deleting bool    `json:"deleting,omitempty"`
-	Revision string  `json:"revision,omitempty"`
-	Started bool `json:"started,omitempty"`
-	Backups []backupRecord `json:"backups,omitempty"`
-	Operation *backupOperation `json:"backupOperation,omitempty"`
-	OperationError string `json:"operationError,omitempty"`
-	RestoreBlocked bool `json:"restoreBlocked,omitempty"`
-	LastDaily string `json:"lastDailyBackup,omitempty"`
+	Config         Config           `json:"config"`
+	Pending        *Config          `json:"pending,omitempty"`
+	Enabled        bool             `json:"enabled"`
+	Deleting       bool             `json:"deleting,omitempty"`
+	Revision       string           `json:"revision,omitempty"`
+	Started        bool             `json:"started,omitempty"`
+	Backups        []backupRecord   `json:"backups,omitempty"`
+	Operation      *backupOperation `json:"backupOperation,omitempty"`
+	OperationError string           `json:"operationError,omitempty"`
+	RestoreBlocked bool             `json:"restoreBlocked,omitempty"`
+	LastDaily      string           `json:"lastDailyBackup,omitempty"`
 }
 
 func New(client kubernetes.Interface, namespace string) *Manager {
@@ -70,7 +74,7 @@ func New(client kubernetes.Interface, namespace string) *Manager {
 		eula:          os.Getenv("EULA") == "TRUE",
 		storageClass:  os.Getenv("STORAGE_CLASS"),
 		backupStorage: envDefault("BACKUP_STORAGE", "10Gi"),
-		workers: make(map[string]bool),
+		workers:       make(map[string]bool),
 	}
 }
 
@@ -106,6 +110,19 @@ func (m *Manager) validate(c *Config) error {
 	}
 	if _, err := heapMemory(c.Heap); err != nil {
 		return err
+	}
+	if len(c.Mods) > 0 && c.Type != "FABRIC" {
+		return fmt.Errorf("%w: mods require the FABRIC server type", ErrInvalid)
+	}
+	seen := make(map[string]bool, len(c.Mods))
+	for _, mod := range c.Mods {
+		if !modIdentifier.MatchString(mod.ProjectID) || !modIdentifier.MatchString(mod.VersionID) || seen[mod.ProjectID] {
+			return fmt.Errorf("%w: invalid or duplicate mod %q", ErrInvalid, mod.ProjectID)
+		}
+		seen[mod.ProjectID] = true
+	}
+	if len(c.Mods) == 0 {
+		c.Mods = nil
 	}
 	if c.MaxPlayers < 0 || c.ViewDistance < 0 || c.SimulationDistance < 0 || c.SpawnProtection < 0 {
 		return fmt.Errorf("%w: game distances and player counts must be nonnegative", ErrInvalid)
@@ -314,7 +331,7 @@ func (m *Manager) Update(ctx context.Context, id string, c Config) (Server, erro
 		s.Config.Subdomain = c.Subdomain
 		s.Config.Name = c.Name
 		s.Pending = nil
-		if s.Config != c {
+		if !reflect.DeepEqual(s.Config, c) {
 			s.Pending = &c
 		}
 	} else {
