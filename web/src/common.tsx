@@ -7,6 +7,20 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+const deletionSteps: [RegExp, string][] = [
+  [/^waiting for pod \S+ to stop$/, 'Pod 종료 대기'],
+  [/^waiting for StatefulSet \S+ to be deleted$/, 'StatefulSet 삭제 대기'],
+  [/^waiting for Service \S+ to be deleted$/, 'Service 삭제 대기'],
+  [/^waiting for volume \S+-world to be released$/, '월드 볼륨 해제 대기'],
+  [/^waiting for volume \S+-backup to be released$/, '백업 볼륨 해제 대기'],
+  [/^waiting for Secret \S+ to be deleted$/, 'RCON Secret 삭제 대기'],
+]
+
+/** Korean label for the API's English deletion step; other API errors pass through unchanged. */
+export function deletionStep(error: string) {
+  return deletionSteps.find(([pattern]) => pattern.test(error))?.[1] ?? error
+}
+
 export const statuses = { Running: '실행 중', Starting: '시작 중', Disabled: '중지됨', Failed: '실패', Maintenance: '작업 중', Deleting: '삭제 중' }
 const operations = { backup: '백업 중', restore: '복원 중', delete: '백업 삭제 중', apply: '변경 적용 중' }
 const tones = {

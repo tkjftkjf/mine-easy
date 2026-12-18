@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight, Plus, Server as ServerIcon } from 'lucide-react'
 import type { Config, Server } from '../api'
 import { hostname, useApp } from '../app'
-import { Address, Power, StatusBadge } from '../common'
+import { Address, deletionStep, Power, StatusBadge } from '../common'
 import { displayValue, fields } from '../settings'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -36,7 +36,7 @@ export function ServersPage() {
         <CardContent className="grid gap-3">
           <Address address={hostname(server.config, domain)} />
           <Overview server={server} />
-          {server.error && <p className={cn('text-sm break-words', server.status === 'Deleting' ? 'text-muted-foreground' : 'text-destructive')}>{server.error}</p>}
+          {server.error && <p className={cn('text-sm break-words', server.status === 'Deleting' ? 'text-muted-foreground' : 'text-destructive')}>{server.status === 'Deleting' ? deletionStep(server.error) : server.error}</p>}
         </CardContent>
         <CardFooter className="mt-auto flex-wrap gap-2">
           <Power server={server} busy={busy} action={action => serverAction(server.id, action)} />

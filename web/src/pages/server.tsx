@@ -5,7 +5,7 @@ import { api, type Config, type Server } from '../api'
 import { hostname, useApp } from '../app'
 import { Backups } from '../backups'
 import { Mods } from '../mods'
-import { Address, Power, StatusBadge } from '../common'
+import { Address, deletionStep, Power, StatusBadge } from '../common'
 import { displayValue, fields, Settings, groups } from '../settings'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -50,7 +50,7 @@ export function ServerPage() {
       <div className="flex flex-wrap gap-2"><Power server={server} busy={busy} restart action={action => serverAction(server.id, action)} /></div>
     </header>
     {backupProgress && <Alert role="status"><AlertDescription>변경 적용 전 자동 백업을 진행 중입니다…</AlertDescription></Alert>}
-    {server.status === 'Deleting' ? <Alert role="status"><AlertDescription className="break-words">서버를 삭제하는 중입니다. 끝나면 목록에서 사라집니다.{server.error && ' (' + server.error + ')'}</AlertDescription></Alert> :
+    {server.status === 'Deleting' ? <Alert role="status"><AlertDescription className="break-words">서버를 삭제하는 중입니다. 끝나면 목록에서 사라집니다.{server.error && ' (' + deletionStep(server.error) + ')'}</AlertDescription></Alert> :
       server.error && <Alert variant="destructive" role="alert"><TriangleAlert /><AlertDescription className="break-words">{server.error}</AlertDescription></Alert>}
     <Section title="서버 설정"><SettingsPage /></Section>
     {server.config.type === 'FABRIC' && <Section title="Fabric 모드"><ModsPage /></Section>}
@@ -79,7 +79,7 @@ function DeleteServer({ server }: { server: Server }) {
   const [confirmation, setConfirmation] = useState('')
   const [submitted, setSubmitted] = useState(false)
   return <Dialog onOpenChange={open => { if (open) { setConfirmation(''); setSubmitted(false) } }}>
-    <DialogTrigger asChild><Button variant="destructive" disabled={busy || server.status === 'Deleting'}><Trash2 /> 서버 삭제</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="destructive" disabled={busy}><Trash2 /> {server.status === 'Deleting' ? '삭제 다시 시도' : '서버 삭제'}</Button></DialogTrigger>
     <DialogContent>
       <form className="grid gap-4" onSubmit={event => {
         event.preventDefault()
