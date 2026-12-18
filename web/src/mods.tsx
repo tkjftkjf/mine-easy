@@ -1,7 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Search, Trash2 } from 'lucide-react'
+import { Pin, PinOff, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { api, type Project, type Server } from './api'
-import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 
 export function Mods({ server, busy, editable, run }: {
   server: Server
@@ -29,45 +33,60 @@ export function Mods({ server, busy, editable, run }: {
 
   const act = (work: () => Promise<unknown>) => run(async () => { await work() })
 
-  return <section className="panel backup-panel" aria-labelledby="mods-heading">
-    <div className="section-heading">
-      <div><h2 id="mods-heading">Fabric 모드</h2>
-        <p className="muted">Modrinth에서 서버용 모드를 찾아 설치합니다. 고정한 모드는 업데이트되지 않습니다.</p></div>
-      <Button variant="outline" disabled={disabled || mods.length === 0} onClick={() => void act(() => api(base + '/update', 'POST'))}>모두 업데이트</Button>
-    </div>
-    {server.pending && <p className="notice" role="status">모드 변경은 서버 재시작 시 적용됩니다.</p>}
-    <form className="mod-search" onSubmit={event => void search(event)}>
-      <label className="field"><span>모드 검색</span>
-        <input value={query} disabled={disabled} onChange={event => setQuery(event.target.value)} />
-      </label>
-      <Button type="submit" variant="outline" disabled={disabled}><Search /> 검색</Button>
-    </form>
-    {searchError && <p className="notice error" role="alert">{searchError}</p>}
-    {results && (results.length === 0 ? <p className="muted">검색 결과가 없습니다.</p> : <ul className="backup-list">
-      {results.map(project => <li key={project.id} className="backup-row">
-        <div className="backup-label"><strong>{project.title}</strong><span className="muted">{project.description}</span></div>
-        <Button variant="outline" disabled={disabled || installed.has(project.id)}
-          onClick={() => void act(() => api(base, 'POST', { projectId: project.id }))}>
-          {installed.has(project.id) ? '설치됨' : '설치'}
-        </Button>
-      </li>)}
-    </ul>)}
-    {mods.length === 0 ? <p className="backup-empty muted">설치된 모드가 없습니다.</p> : <ul className="backup-list">
-      {mods.map(mod => <li key={mod.projectId} className="backup-row">
-        <div className="backup-label">
-          <strong>{mod.title}</strong>
-          <span className="muted">{mod.versionNumber}</span>
-          <span className="badge">{mod.pinned ? '고정됨' : '자동 업데이트'}</span>
-        </div>
-        <div className="actions">
-          <Button variant="outline" disabled={disabled}
-            onClick={() => void act(() => api(base + '/' + encodeURIComponent(mod.projectId) + '/pin', 'PUT', { pinned: !mod.pinned }))}>
-            {mod.pinned ? '고정 해제' : '버전 고정'}
-          </Button>
-          <Button variant="destructive" disabled={disabled}
-            onClick={() => void act(() => api(base + '/' + encodeURIComponent(mod.projectId), 'DELETE'))}><Trash2 /> 삭제</Button>
-        </div>
-      </li>)}
-    </ul>}
-  </section>
+  return <>
+    {server.pending && <Alert role="status"><AlertDescription>모드 변경은 서버를 재시작할 때 적용됩니다.</AlertDescription></Alert>}
+    <Card>
+      <CardHeader>
+        <CardTitle><h2>모드 찾기</h2></CardTitle>
+        <CardDescription>Modrinth에서 서버용 Fabric 모드를 찾아 설치합니다. 필요한 의존 모드도 함께 설치됩니다.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <form role="search" className="flex gap-2" onSubmit={event => void search(event)}>
+          <Input aria-label="모드 검색" placeholder="예: lithium" value={query} disabled={disabled} onChange={event => setQuery(event.target.value)} />
+          <Button type="submit" variant="outline" disabled={disabled}><Search /> 검색</Button>
+        </form>
+        {searchError && <Alert variant="destructive" role="alert"><AlertDescription>{searchError}</AlertDescription></Alert>}
+        {results && (results.length === 0 ? <p className="text-sm text-muted-foreground">검색 결과가 없습니다.</p> : <ul className="divide-y border-y">
+          {results.map(project => <li key={project.id} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0 text-sm">
+              <p className="font-medium">{project.title}</p>
+              <p className="line-clamp-2 text-muted-foreground">{project.description}</p>
+            </div>
+            <Button variant="outline" size="sm" disabled={disabled || installed.has(project.id)}
+              onClick={() => void act(() => api(base, 'POST', { projectId: project.id }))}>
+              {installed.has(project.id) ? '설치됨' : <><Plus /> 설치</>}
+            </Button>
+          </li>)}
+        </ul>)}
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <CardTitle><h2>설치된 모드 <span className="text-muted-foreground">{mods.length}</span></h2></CardTitle>
+        <CardDescription>고정한 모드는 업데이트되지 않습니다.</CardDescription>
+        <CardAction>
+          <Button variant="outline" size="sm" disabled={disabled || mods.length === 0} onClick={() => void act(() => api(base + '/update', 'POST'))}><RefreshCw /> 모두 업데이트</Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {mods.length === 0 ? <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">설치된 모드가 없습니다.</p> : <ul className="divide-y border-y">
+          {mods.map(mod => <li key={mod.projectId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium">{mod.title}</span>
+              <code className="font-mono text-xs text-muted-foreground">{mod.versionNumber}</code>
+              {mod.pinned && <Badge variant="secondary"><Pin /> 고정됨</Badge>}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={disabled}
+                onClick={() => void act(() => api(base + '/' + encodeURIComponent(mod.projectId) + '/pin', 'PUT', { pinned: !mod.pinned }))}>
+                {mod.pinned ? <><PinOff /> 고정 해제</> : <><Pin /> 버전 고정</>}
+              </Button>
+              <Button variant="destructive" size="sm" disabled={disabled}
+                onClick={() => void act(() => api(base + '/' + encodeURIComponent(mod.projectId), 'DELETE'))}><Trash2 /> 삭제</Button>
+            </div>
+          </li>)}
+        </ul>}
+      </CardContent>
+    </Card>
+  </>
 }
