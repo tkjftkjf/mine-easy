@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -115,6 +116,17 @@ func (m *Manager) sync(ctx context.Context, id string, s settings) error {
 		}
 	}
 
+	// Created once and never rotated; the pod reads it through RCON_PASSWORD.
+	rconSecret := &core.Secret{
+		ObjectMeta: meta.ObjectMeta{Name: rconSecretName(id), Labels: selector},
+		Data:       map[string][]byte{"password": []byte(rand.Text())},
+	}
+	if err := ensure(ctx, coreClient.Secrets(m.namespace), id, rconSecret, func(*core.Secret) (bool, error) {
+		return false, nil
+	}); err != nil {
+		return fmt.Errorf("ensure RCON Secret: %w", err)
+	}
+
 	service := &core.Service{
 		ObjectMeta: meta.ObjectMeta{Name: name, Labels: selector,
 			Annotations: map[string]string{routeAnnotation: m.hostname(s.Config)}},
@@ -206,6 +218,11 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 		{Name: "ALLOW_FLIGHT", Value: strconv.FormatBool(c.AllowFlight)},
 		{Name: "MOTD", Value: c.MOTD},
 		{Name: "MEMORY", Value: strings.TrimSuffix(c.Heap, "i")},
+		// RCON is reached on the pod IP only; the Service exposes just the game port.
+		{Name: "ENABLE_RCON", Value: "true"},
+		{Name: "RCON_PASSWORD", ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{
+			LocalObjectReference: core.LocalObjectReference{Name: rconSecretName(id)}, Key: "password",
+		}}},
 	}
 	if len(c.Mods) > 0 {
 		// itzg pins each project to the given version and removes entries dropped from the list.
@@ -426,6 +443,13 @@ func (m *Manager) removeStep(ctx context.Context, cm *core.ConfigMap, id string)
 		if !gone {
 			return "waiting for volume " + name + suffix + " to be released", nil
 		}
+	}
+	gone, err = deleteOwned(ctx, coreClient.Secrets(m.namespace), id, rconSecretName(id))
+	if err != nil {
+		return "", err
+	}
+	if !gone {
+		return "waiting for Secret " + rconSecretName(id) + " to be deleted", nil
 	}
 	uid := cm.UID
 	err = coreClient.ConfigMaps(m.namespace).Delete(ctx, cm.Name, meta.DeleteOptions{Preconditions: &meta.Preconditions{UID: &uid}})

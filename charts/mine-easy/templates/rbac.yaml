@@ -26,6 +26,12 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  # Per-server RCON Secrets (<server>-rcon) have dynamic names, so resourceNames cannot list them.
+  # The web reads each RCON password to sync players and deletes the Secret with its server.
+  # This grants get and delete on every Secret in the namespace, including the admin password.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "delete"]
   # Create cannot be limited by name, so the web may create any Secret in the namespace.
   - apiGroups: [""]
     resources: ["secrets"]

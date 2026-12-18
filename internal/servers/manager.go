@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/tkjftkjf/mine-easy/internal/rcon"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -45,6 +46,7 @@ type Manager struct {
 	eula          bool
 	storageClass  string
 	backupStorage string
+	dialRCON      func(ctx context.Context, addr, password string) (rconClient, error)
 	mu            sync.Mutex
 	workers       map[string]bool
 }
@@ -62,6 +64,11 @@ type settings struct {
 	DeleteBlocker  string           `json:"deleteBlocker,omitempty"`
 	RestoreBlocked bool             `json:"restoreBlocked,omitempty"`
 	LastDaily      string           `json:"lastDailyBackup,omitempty"`
+	Players        Players          `json:"players"`
+	// PlayersSync is the pod and players state last applied over RCON; AppliedOps are the ops granted then.
+	PlayersSync  string   `json:"playersSync,omitempty"`
+	AppliedOps   []string `json:"appliedOps,omitempty"`
+	PlayersError string   `json:"playersError,omitempty"`
 }
 
 func New(client kubernetes.Interface, namespace string) *Manager {
@@ -76,7 +83,16 @@ func New(client kubernetes.Interface, namespace string) *Manager {
 		storageClass:  os.Getenv("STORAGE_CLASS"),
 		backupStorage: envDefault("BACKUP_STORAGE", "10Gi"),
 		workers:       make(map[string]bool),
+		dialRCON:      dialRCON,
 	}
+}
+
+func dialRCON(ctx context.Context, addr, password string) (rconClient, error) {
+	conn, err := rcon.Dial(ctx, addr, password)
+	if err != nil {
+		return nil, err
+	}
+	return conn, nil
 }
 
 func envDefault(key, fallback string) string {
@@ -445,6 +461,9 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 				m.resumeOperation(ctx, id, *s.Operation)
 			} else {
 				err = m.sync(ctx, id, s)
+				if err == nil {
+					err = m.reconcilePlayers(ctx, cm, id, &s)
+				}
 				if err == nil {
 					err = m.scheduleBackup(ctx, cm, id, s)
 				}

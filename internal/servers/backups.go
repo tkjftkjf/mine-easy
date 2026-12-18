@@ -190,6 +190,9 @@ func (m *Manager) runOperation(ctx context.Context, id string, op backupOperatio
 			config.CPU, config.Heap, config.Storage = s.Config.CPU, s.Config.Heap, s.Config.Storage
 			s.Config, s.Pending, s.Revision = config, nil, rand.Text()
 			s.RestoreBlocked = false
+			// The restored world brings its own whitelist.json and ops.json. Re-sync the desired state
+			// on the next reconcile; ops granted only by the restored file stay until the list changes.
+			s.PlayersSync = ""
 		case "delete":
 			i := s.backupIndex(op.Backup.ID)
 			s.Backups = append(s.Backups[:i], s.Backups[i+1:]...)
