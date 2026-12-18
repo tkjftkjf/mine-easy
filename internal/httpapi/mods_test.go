@@ -69,11 +69,14 @@ func modHandler(t *testing.T, vanilla bool) (http.Handler, *http.Cookie, servers
 		t.Fatal(err)
 	}
 	handler := newHandler(manager, string(hash), &modrinth.Client{Transport: fakeModrinth{
-		"/v2/project/root/version":   []any{modVersion("pinned", "root", map[string]any{"dependency_type": "required", "project_id": "helper"})},
-		"/v2/version/pinned":         modVersion("pinned", "root", map[string]any{"dependency_type": "required", "project_id": "helper"}),
-		"/v2/project/root":           modProject("root"),
-		"/v2/project/helper/version": []any{modVersion("helper-1", "helper")},
-		"/v2/project/helper":         modProject("helper"),
+		"/v2/project/root/version":     []any{modVersion("pinned", "root", map[string]any{"dependency_type": "required", "project_id": "helper"})},
+		"/v2/version/pinned":           modVersion("pinned", "root", map[string]any{"dependency_type": "required", "project_id": "helper"}),
+		"/v2/project/root":             modProject("root"),
+		"/v2/project/helper/version":   []any{modVersion("helper-1", "helper")},
+		"/v2/project/helper":           modProject("helper"),
+		"/v2/project/P7dR8mSH/version": []any{modVersion("fabric-current", "P7dR8mSH")},
+		"/v2/project/P7dR8mSH":         modProject("P7dR8mSH"),
+		"/v2/version/fabric-pinned":    modVersion("fabric-pinned", "P7dR8mSH"),
 	}})
 	return handler, login(t, handler), server
 }
@@ -104,8 +107,8 @@ func TestModRoutesInstallPinRemoveWithDependencies(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &installed); err != nil {
 		t.Fatal(err)
 	}
-	if len(installed.Config.Mods) != 2 || installed.Config.Mods[0].ProjectID != "root" || installed.Config.Mods[1].ProjectID != "helper" {
-		t.Fatalf("installed mods = %+v, want root then required helper", installed.Config.Mods)
+	if mods := installed.Config.Mods; len(mods) != 3 || mods[0].ProjectID != "root" || mods[1].ProjectID != "helper" || mods[2].ProjectID != "P7dR8mSH" {
+		t.Fatalf("installed mods = %+v, want root, required helper, then Fabric API", installed.Config.Mods)
 	}
 
 	successful(t, call(handler, http.MethodPut, base+"/helper/pin", cookie, `{"pinned":true}`))
@@ -119,6 +122,33 @@ func TestModRoutesInstallPinRemoveWithDependencies(t *testing.T) {
 		t.Fatalf("removing unknown mod status = %d", res.Code)
 	}
 	successful(t, call(handler, http.MethodDelete, base+"/root", cookie, ""))
+}
+
+func TestModRoutesKeepInstalledFabricAPIPinned(t *testing.T) {
+	handler, cookie, server := modHandler(t, false)
+	base := "/api/servers/" + server.ID + "/mods"
+
+	successful(t, call(handler, http.MethodPost, base, cookie, `{"projectId":"P7dR8mSH","versionId":"fabric-pinned"}`))
+	successful(t, call(handler, http.MethodPost, base, cookie, `{"projectId":"root"}`))
+
+	res := call(handler, http.MethodGet, base, cookie, "")
+	successful(t, res)
+	var mods []servers.Mod
+	if err := json.Unmarshal(res.Body.Bytes(), &mods); err != nil {
+		t.Fatal(err)
+	}
+	fabric := 0
+	for _, mod := range mods {
+		if mod.ProjectID == "P7dR8mSH" {
+			fabric++
+			if mod.VersionID != "fabric-pinned" || !mod.Pinned {
+				t.Fatalf("Fabric API = %+v, want the installed pinned version kept", mod)
+			}
+		}
+	}
+	if fabric != 1 || len(mods) != 3 {
+		t.Fatalf("mods = %+v, want one Fabric API entry among three mods", mods)
+	}
 }
 
 func TestModRoutesRejectVanillaServers(t *testing.T) {

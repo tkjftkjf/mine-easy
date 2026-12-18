@@ -18,6 +18,10 @@ import (
 
 const apiURL = "https://api.modrinth.com/v2"
 
+// fabricAPIProjectID is Modrinth's Fabric API. Fabric mods load only with it, but many
+// mods omit it from Modrinth dependencies, so Resolve adds it explicitly.
+const fabricAPIProjectID = "P7dR8mSH"
+
 var (
 	identifier    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	sha1Pattern   = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -156,7 +160,8 @@ func (c *Client) Versions(ctx context.Context, projectID, gameVersion string) ([
 }
 
 // Resolve returns the version and its transitive required dependencies, root first,
-// with one entry per project. Optional dependencies are not installed.
+// with one entry per project. Optional dependencies are not installed. The latest
+// compatible Fabric API is always included (after the root) unless already present.
 func (c *Client) Resolve(ctx context.Context, versionID, gameVersion string) ([]Mod, error) {
 	if !identifier.MatchString(versionID) || gameVersion == "" {
 		return nil, errors.New("valid Modrinth version ID and Minecraft version are required")
@@ -168,6 +173,18 @@ func (c *Client) Resolve(ctx context.Context, versionID, gameVersion string) ([]
 	r := &resolution{client: c, gameVersion: gameVersion, seen: map[string]bool{}, active: map[string]bool{}}
 	if err := r.add(ctx, root); err != nil {
 		return nil, err
+	}
+	if !r.seen[fabricAPIProjectID] {
+		versions, err := c.versions(ctx, fabricAPIProjectID, gameVersion)
+		if err != nil {
+			return nil, err
+		}
+		if len(versions) == 0 {
+			return nil, fmt.Errorf("no Fabric API version for Minecraft %s", gameVersion)
+		}
+		if err := r.add(ctx, versions[0]); err != nil {
+			return nil, err
+		}
 	}
 	return r.mods, nil
 }

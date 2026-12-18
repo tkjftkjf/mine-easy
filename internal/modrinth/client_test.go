@@ -158,9 +158,10 @@ func TestResolvePinsRequiredVersionsAndDeduplicatesTransitiveDependencies(t *tes
 			dependencyFixture("required", "leaf-pinned", "leaf")),
 		"/v2/version/leaf-pinned": versionFixture("leaf-pinned", "leaf"),
 	}
-	for _, id := range []string{"root", "library", "helper", "leaf"} {
+	for _, id := range []string{"root", "library", "helper", "leaf", fabricAPIProjectID} {
 		fixtures["/v2/project/"+id] = projectFixture(id, "required")
 	}
+	fixtures["/v2/project/"+fabricAPIProjectID+"/version"] = []any{versionFixture("fabric-api-current", fabricAPIProjectID)}
 	requests := make(map[string]int)
 	client := fixtureClient(t, func(req *http.Request) (any, error) {
 		requests[req.URL.Path]++
@@ -170,7 +171,7 @@ func TestResolvePinsRequiredVersionsAndDeduplicatesTransitiveDependencies(t *tes
 		return nil, fmt.Errorf("unexpected path %s", req.URL.Path)
 	})
 	mods, err := client.Resolve(context.Background(), "pinned", testGameVersion)
-	if err != nil || len(mods) != 4 {
+	if err != nil || len(mods) != 5 {
 		t.Fatalf("Resolve() = %+v, %v", mods, err)
 	}
 	for _, path := range []string{"/v2/version/pinned", "/v2/version/library-pinned", "/v2/project/helper/version", "/v2/version/leaf-pinned"} {
@@ -220,5 +221,62 @@ func TestResolveRejectsInvalidVersions(t *testing.T) {
 				t.Fatalf("Resolve() accepted %s: %+v", scenario, mods)
 			}
 		})
+	}
+}
+
+func TestResolveAddsFabricAPIWhenModDeclaresNoDependencies(t *testing.T) {
+	fixtures := map[string]any{
+		"/v2/version/servercore":                         versionFixture("servercore", "servercore"),
+		"/v2/project/servercore":                         projectFixture("servercore", "required"),
+		"/v2/project/" + fabricAPIProjectID:              projectFixture(fabricAPIProjectID, "required"),
+		"/v2/project/" + fabricAPIProjectID + "/version": []any{versionFixture("fabric-api-current", fabricAPIProjectID)},
+	}
+	client := fixtureClient(t, func(req *http.Request) (any, error) {
+		if value, ok := fixtures[req.URL.Path]; ok {
+			return value, nil
+		}
+		return nil, fmt.Errorf("unexpected path %s", req.URL.Path)
+	})
+	mods, err := client.Resolve(context.Background(), "servercore", testGameVersion)
+	if err != nil || len(mods) != 2 {
+		t.Fatalf("Resolve() = %+v, %v", mods, err)
+	}
+	if mods[0].ProjectID != "servercore" || mods[1].ProjectID != fabricAPIProjectID || mods[1].VersionID != "fabric-api-current" {
+		t.Fatalf("Resolve() = %+v, want servercore then latest Fabric API", mods)
+	}
+}
+
+func TestResolveDoesNotDuplicateFabricAPI(t *testing.T) {
+	fabricAPI := map[string]any{
+		"/v2/version/fabric-api-current":                 versionFixture("fabric-api-current", fabricAPIProjectID),
+		"/v2/project/" + fabricAPIProjectID:              projectFixture(fabricAPIProjectID, "required"),
+		"/v2/project/" + fabricAPIProjectID + "/version": []any{versionFixture("fabric-api-current", fabricAPIProjectID)},
+	}
+	fixtures := map[string]any{
+		"/v2/version/mod":     versionFixture("mod", "mod", dependencyFixture("required", "", fabricAPIProjectID)),
+		"/v2/project/mod":     projectFixture("mod", "required"),
+		"/v2/version/mod-api": versionFixture("mod-api", "mod", dependencyFixture("required", "fabric-api-current", fabricAPIProjectID)),
+	}
+	for path, value := range fabricAPI {
+		fixtures[path] = value
+	}
+	client := fixtureClient(t, func(req *http.Request) (any, error) {
+		if value, ok := fixtures[req.URL.Path]; ok {
+			return value, nil
+		}
+		return nil, fmt.Errorf("unexpected path %s", req.URL.Path)
+	})
+	for _, root := range []string{"mod", "fabric-api-current"} {
+		mods, err := client.Resolve(context.Background(), root, testGameVersion)
+		if err != nil || len(mods) != map[string]int{"mod": 2, "fabric-api-current": 1}[root] {
+			t.Fatalf("Resolve(%s) = %+v, %v", root, mods, err)
+		}
+		seen := map[string]int{}
+		for _, mod := range mods {
+			seen[mod.ProjectID]++
+		}
+		if seen[fabricAPIProjectID] != 1 {
+			t.Fatalf("Resolve(%s) Fabric API entries = %d, want 1", root, seen[fabricAPIProjectID])
+		}
 	}
 }
