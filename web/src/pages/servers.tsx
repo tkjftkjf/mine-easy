@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Plus, Server as ServerIcon } from 'lucide-react'
-import { api, type Backup, type Config, type Server } from '../api'
+import type { Config, Server } from '../api'
 import { hostname, useApp } from '../app'
-import { Address, dateFormat, Power, StatusBadge } from '../common'
+import { Address, Power, StatusBadge } from '../common'
 import { displayValue, fields } from '../settings'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -50,24 +49,13 @@ export function ServersPage() {
 }
 
 function Overview({ server }: { server: Server }) {
-  const { backupRevision, backupError } = useApp()
-  const [latest, setLatest] = useState<Backup | null | string>()
   const config = server.config
   const show = (key: keyof Config) => displayValue(fields.find(field => field.key === key)!, config[key])
-
-  useEffect(() => {
-    let active = true
-    api<Backup[]>('servers/' + encodeURIComponent(server.id) + '/backups').then(list => {
-      if (active) setLatest(list.reduce<Backup | null>((a, b) => !a || Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a, null))
-    }).catch(failure => { if (active) setLatest(backupError(failure)) })
-    return () => { active = false }
-  }, [server.id, backupRevision, backupError])
 
   const rows: [string, string][] = [
     ['게임', show('mode') + ' · ' + show('difficulty') + ' · 최대 ' + config.maxPlayers + '명'],
     ['리소스', 'CPU ' + config.cpu + ' · 힙 ' + config.heap + ' · ' + config.storage],
     ...(config.type === 'FABRIC' ? [['모드', (config.mods?.length ?? 0) + '개'] as [string, string]] : []),
-    ['최근 백업', latest === undefined ? '불러오는 중…' : typeof latest === 'string' ? '확인 실패' : latest ? dateFormat.format(new Date(latest.createdAt)) : '없음'],
   ]
   return <dl className="grid gap-1 border-t pt-3 text-sm">
     {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-3">
