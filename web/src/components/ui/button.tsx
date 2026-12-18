@@ -58,6 +58,8 @@ function Button({
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      // Buttons inside forms must opt in to submitting, so 이전/되돌리기/닫기 never submit by accident.
+      type={asChild ? undefined : "button"}
       {...props}
     />
   )
