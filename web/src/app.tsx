@@ -22,7 +22,6 @@ function useAppState() {
   const [backupRevision, setBackupRevision] = useState(0)
   const [backupProgress, setBackupProgress] = useState(false)
   const [loadingSession, setLoadingSession] = useState(true)
-  const [starting, setStarting] = useState<string>()
   const inFlight = useRef(false)
   const listGeneration = useRef(0)
   const authenticated = Boolean(session?.authenticated)
@@ -71,13 +70,12 @@ function useAppState() {
   useEffect(() => { void loadSession() }, [loadSession])
 
   useEffect(() => {
-    if (!authenticated || busy) return
+    if (!authenticated) return
     void refresh()
-    const interval = window.setInterval(() => {
-      if (!inFlight.current) void refresh()
-    }, 5000)
+    // Keep polling during long actions so the API's Maintenance status shows while a pre-start backup runs.
+    const interval = window.setInterval(() => void refresh(), 5000)
     return () => window.clearInterval(interval)
-  }, [authenticated, busy, refresh])
+  }, [authenticated, refresh])
 
   async function run(work: () => Promise<void>, requiresSession = true) {
     if (inFlight.current) return
@@ -101,7 +99,6 @@ function useAppState() {
       const appliesPending = (action === 'start' || action === 'restart') &&
         Boolean(servers?.find(item => item.id === id)?.pending)
       setBackupProgress(appliesPending)
-      if (action === 'start' || action === 'restart') setStarting(id)
       try {
         await api('servers/' + encodeURIComponent(id) + '/' + action, 'POST')
         if (action === 'cancel') setEditVersion(version => version + 1)
@@ -115,14 +112,11 @@ function useAppState() {
         setBackupProgress(false)
       }
       await refresh()
-    }).finally(() => setStarting(undefined))
+    })
   }
 
-  // shortcut: the API reports Disabled while the pre-start backup runs, so only this tab knows it is starting; drop once the API exposes operations.
-  const shown = servers && starting ? servers.map(server => server.id === starting && server.status === 'Disabled' ? { ...server, status: 'Starting' as const } : server) : servers
-
   return {
-    session, servers: shown, busy, error, setError, listError, loadingSession, authenticated, domain: session?.baseDomain ?? '',
+    session, servers, busy, error, setError, listError, loadingSession, authenticated, domain: session?.baseDomain ?? '',
     editVersion, setEditVersion, backupRevision, setBackupRevision, backupProgress, backupError,
     expire, refresh, loadSession, run, serverAction,
   }
