@@ -210,7 +210,8 @@ func reconcileSettings(ctx context.Context, client kubernetes.Interface, name, e
 
 func statefulSet(name string, labels map[string]string, replicas int32, owner metav1.OwnerReference) *appsv1.StatefulSet {
 	mountToken := false
-	pod := corev1.PodSpec{AutomountServiceAccountToken: &mountToken,
+	pod := corev1.PodSpec{
+		AutomountServiceAccountToken: &mountToken,
 		Containers: []corev1.Container{{
 			Name:    "map",
 			Image:   "busybox:1.37.0",
@@ -265,5 +266,7 @@ for purpose in world backup; do
 done
 printf 'map=%s settings=%s world=%s backup=%s\n' \
 	"$MAP_NAME" "$(cat /settings/marker)" "$(cat /world/marker)" "$(cat /backup/marker)"
-exec sleep 2147483647
+trap 'exit 0' TERM
+sleep 2147483647 &
+wait
 `
