@@ -22,7 +22,7 @@ rules:
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list", "watch", "delete"]
+    verbs: ["get", "list", "create", "delete"]
   {{- else }}
   - apiGroups: [""]
     resources: ["services"]
