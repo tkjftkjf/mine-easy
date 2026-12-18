@@ -86,6 +86,9 @@ func TestReconcileRecoversWorkloadWithNewOwner(t *testing.T) {
 	must(t, err)
 	set := onlySet(t, client)
 	assertOwner(t, set, "old-uid")
+	if set.Spec.RevisionHistoryLimit == nil || *set.Spec.RevisionHistoryLimit != 1 {
+		t.Errorf("revisionHistoryLimit = %v, want 1", set.Spec.RevisionHistoryLimit)
+	}
 
 	maps := client.CoreV1().ConfigMaps(namespace)
 	pvcs := client.CoreV1().PersistentVolumeClaims(namespace)

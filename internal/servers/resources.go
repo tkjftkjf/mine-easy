@@ -155,6 +155,10 @@ func (m *Manager) sync(ctx context.Context, id string, s settings) error {
 			current.OwnerReferences = desired.OwnerReferences
 			changed = true
 		}
+		if current.Spec.RevisionHistoryLimit == nil || *current.Spec.RevisionHistoryLimit != *desired.Spec.RevisionHistoryLimit {
+			current.Spec.RevisionHistoryLimit = desired.Spec.RevisionHistoryLimit
+			changed = true
+		}
 		if current.Spec.Replicas == nil || *current.Spec.Replicas != *desired.Spec.Replicas {
 			current.Spec.Replicas = desired.Spec.Replicas
 			changed = true
@@ -247,11 +251,12 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 	}
 	revision := fmt.Sprintf("%x", sha256.Sum256(append(b, s.Revision...)))
 	controller := true
+	revisionHistory := int32(1) // Settings history lives in the ConfigMap; keep the Argo CD tree small.
 	owner := meta.OwnerReference{APIVersion: "v1", Kind: "ConfigMap", Name: anchor.Name, UID: anchor.UID, Controller: &controller}
 	return &apps.StatefulSet{
 		ObjectMeta: meta.ObjectMeta{Name: name, Labels: selector, OwnerReferences: []meta.OwnerReference{owner}},
 		Spec: apps.StatefulSetSpec{
-			ServiceName: name, Replicas: &replicas,
+			ServiceName: name, Replicas: &replicas, RevisionHistoryLimit: &revisionHistory,
 			Selector: &meta.LabelSelector{MatchLabels: selector},
 			Template: core.PodTemplateSpec{
 				ObjectMeta: meta.ObjectMeta{Labels: selector, Annotations: map[string]string{templateRevision: revision}},
