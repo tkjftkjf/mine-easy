@@ -10,6 +10,9 @@ info:
     Mutating requests (POST, PUT, DELETE) carrying a cross-origin `Sec-Fetch-Site`
     or `Origin` header are refused with 403. Request bodies are limited to 32 KiB
     and JSON bodies must use `Content-Type: application/json`.
+servers:
+  - url: /
+    description: Same origin as the web app.
 security:
   - sessionCookie: []
 paths:
