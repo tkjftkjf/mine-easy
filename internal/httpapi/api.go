@@ -58,7 +58,11 @@ func newHandler(manager *servers.Manager, passwordHash string, mods *modrinth.Cl
 			writeError(w, http.StatusForbidden, "cross-origin request denied")
 			return
 		}
-		if r.ContentLength > maxBody {
+		limit := int64(maxBody)
+		if isIconUpload(r) {
+			limit = maxIconBody
+		}
+		if r.ContentLength > limit {
 			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
 			return
 		}
@@ -108,6 +112,9 @@ func (a *api) routes() []route {
 		{"POST /api/servers/{id}/backups", a.backup},
 		{"DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup},
 		{"POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup},
+		{"GET /api/servers/{id}/icon", a.getIcon},
+		{"PUT /api/servers/{id}/icon", a.setIcon},
+		{"DELETE /api/servers/{id}/icon", a.deleteIcon},
 		{"GET /api/servers/{id}/logs", a.logs},
 		{"GET /api/servers/{id}/mods", a.listMods},
 		{"GET /api/servers/{id}/mods/search", a.searchMods},
