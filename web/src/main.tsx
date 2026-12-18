@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, Box, Check, ChevronRight, Copy, LogOut, Play, Plus, RotateCw, Server as ServerIcon, Square, Trash2, TriangleAlert } from 'lucide-react'
 import { api, ApiError, type Config, type Server, type Session } from './api'
+import { Backups } from './backups'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent } from './components/ui/dialog'
 import { displayValue, groups, Settings } from './settings'
@@ -64,7 +65,7 @@ function Login({ login, busy }: { login: (password: string) => void; busy: boole
 }
 
 function Power({ server, busy, action }: { server: Server; busy: boolean; action: (action: Action) => void }) {
-  if (server.status === 'Disabled') return <Button variant="outline" disabled={busy} onClick={() => action('start')}><Play /> 시작</Button>
+  if (server.status === 'Disabled') return <Button variant="outline" disabled={busy} onClick={() => action('start')}><Play /> {server.pending ? '백업 후 시작' : '시작'}</Button>
   if (server.status === 'Running' || server.status === 'Starting') {
     return <Button variant="outline" disabled={busy} onClick={() => action('stop')}><Square /> 중지</Button>
   }
@@ -174,9 +175,12 @@ function DeleteServer({ name, busy, error, remove }: { name: string; busy: boole
   </Dialog.Root>
 }
 
-function ServerDetail({ server, domain, busy, error, back, save, action, remove }: {
+function ServerDetail({ server, domain, busy, error, back, save, action, remove, backupRevision, backupProgress, backupError, runBackup }: {
   server: Server; domain: string; busy: boolean; error: string; back: () => void
   save: (config: Config) => void; action: (action: Action) => void; remove: (confirmation: string) => void
+  backupRevision: number; backupProgress: boolean
+  backupError: (failure: unknown) => string
+  runBackup: (work: () => Promise<void>) => Promise<void>
 }) {
   const saved = { ...server.config, ...server.pending }
   const [edits, setEdits] = useState<Partial<Config>>({})
@@ -192,15 +196,16 @@ function ServerDetail({ server, domain, busy, error, back, save, action, remove 
         <Address address={hostname(server.config, domain)} /></div>
       <div className="actions">
         <Power server={server} busy={busy} action={action} />
-        {server.status === 'Running' && <Button variant="outline" disabled={busy} onClick={() => action('restart')}><RotateCw /> {server.pending ? '적용 후 재시작' : '재시작'}</Button>}
+        {server.status === 'Running' && <Button variant="outline" disabled={busy} onClick={() => action('restart')}><RotateCw /> {server.pending ? '백업 후 재시작' : '재시작'}</Button>}
       </div>
     </div>
     {server.error && <p className="notice error" role="alert">{server.error}</p>}
     {server.pending && <section className="panel pending">
       <div className="section-heading"><div><h2>적용 대기 중인 변경</h2>
-        <p className="muted">{server.status === 'Disabled' ? '서버를 시작하면 저장된 변경이 적용됩니다.' : '서버를 재시작하면 저장된 변경이 적용됩니다.'}</p></div>
-        {editable && <Button variant="outline" disabled={busy} onClick={() => action('cancel')}>변경 취소</Button>}
+        <p className="muted">{server.status === 'Disabled' ? '서버를 시작하기 전에 자동으로 백업하고 저장된 변경을 적용합니다.' : '서버를 중지하고 자동으로 백업한 뒤 저장된 변경을 적용해 재시작합니다. 접속 중인 플레이어의 연결이 끊깁니다.'}</p></div>
+        {editable && <Button variant="outline" disabled={busy} onClick={() => action('cancel')}>대기 중인 변경 취소</Button>}
       </div>
+      {backupProgress && <p className="notice" role="status">변경 적용 전 자동 백업을 진행 중입니다…</p>}
       <dl>{changes.map(field => <div key={field.key}>
         <dt>{field.label}</dt>
         <dd>{displayValue(field, server.config[field.key])} <span aria-label="에서">→</span> <strong>{displayValue(field, saved[field.key])}</strong></dd>
@@ -215,6 +220,11 @@ function ServerDetail({ server, domain, busy, error, back, save, action, remove 
         <Button type="submit" disabled={!dirty || !editable || busy}>설정 저장</Button>
       </div>
     </form>
+    <Backups id={server.id} busy={busy} revision={backupRevision} onError={backupError}
+      run={(work, resetEdits) => runBackup(async () => {
+        await work()
+        if (resetEdits) setEdits({})
+      })} />
     <section className="panel delete-section">
       <div><h2>서버 삭제</h2><p className="muted">서버와 월드 데이터를 영구 삭제합니다.</p></div>
       <DeleteServer name={server.config.name} busy={busy} error={error} remove={remove} />
@@ -230,6 +240,8 @@ function App() {
   const [error, setError] = useState('')
   const [listError, setListError] = useState('')
   const [editVersion, setEditVersion] = useState(0)
+  const [backupRevision, setBackupRevision] = useState(0)
+  const [backupProgress, setBackupProgress] = useState(false)
   const [loadingSession, setLoadingSession] = useState(true)
   const inFlight = useRef(false)
   const listGeneration = useRef(0)
@@ -242,6 +254,11 @@ function App() {
     setServers(null)
     setRoute({ page: 'list' })
   }, [])
+
+  const backupError = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && failure.status === 401) expire()
+    return message(failure)
+  }, [expire])
 
   const refresh = useCallback(async () => {
     const generation = ++listGeneration.current
@@ -313,8 +330,21 @@ function App() {
 
   function serverAction(id: string, action: Action) {
     void run(async () => {
-      await api('servers/' + encodeURIComponent(id) + '/' + action, 'POST')
-      if (action === 'cancel') setEditVersion(version => version + 1)
+      const appliesPending = (action === 'start' || action === 'restart') &&
+        Boolean(servers?.find(item => item.id === id)?.pending)
+      setBackupProgress(appliesPending)
+      try {
+        await api('servers/' + encodeURIComponent(id) + '/' + action, 'POST')
+        if (action === 'cancel') setEditVersion(version => version + 1)
+      } catch (failure) {
+        if (appliesPending && !(failure instanceof ApiError && failure.status === 401)) {
+          throw new Error('백업 및 변경 적용에 실패했습니다. ' + message(failure))
+        }
+        throw failure
+      } finally {
+        if (appliesPending) setBackupRevision(version => version + 1)
+        setBackupProgress(false)
+      }
       await refresh()
     })
   }
@@ -353,6 +383,16 @@ function App() {
           })} /> :
         server ? <ServerDetail key={server.id + ':' + editVersion} server={server} domain={session.baseDomain} busy={busy} error={error} back={back}
           action={action => serverAction(server.id, action)}
+          backupRevision={backupRevision} backupProgress={backupProgress} backupError={backupError}
+          runBackup={work => run(async () => {
+            try {
+              await work()
+            } catch {
+              // The backup panel displays operation failures.
+            } finally {
+              setBackupRevision(version => version + 1)
+            }
+          })}
           save={config => void run(async () => {
             await api('servers/' + encodeURIComponent(server.id), 'PUT', config)
             await refresh()

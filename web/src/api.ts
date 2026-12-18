@@ -27,6 +27,12 @@ export interface Server {
   error?: string
 }
 
+export interface Backup {
+  id: string
+  createdAt: string
+  automatic: boolean
+}
+
 export interface Session {
   authenticated: boolean
   baseDomain: string
