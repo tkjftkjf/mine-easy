@@ -17,6 +17,22 @@ export interface Config {
   cpu: string
   heap: string
   storage: string
+  mods: Mod[] | null
+}
+
+export interface Mod {
+  projectId: string
+  versionId: string
+  title: string
+  versionNumber: string
+  pinned: boolean
+}
+
+export interface Project {
+  id: string
+  slug: string
+  title: string
+  description: string
 }
 
 export interface Server {

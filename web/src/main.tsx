@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, Box, Check, ChevronRight, Copy, LogOut, Play, Plus, RotateCw, Server as ServerIcon, Square, Trash2, TriangleAlert } from 'lucide-react'
 import { api, ApiError, type Config, type Server, type Session } from './api'
+import { Mods } from './mods'
 import { Backups } from './backups'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent } from './components/ui/dialog'
@@ -175,9 +176,10 @@ function DeleteServer({ name, busy, error, remove }: { name: string; busy: boole
   </Dialog.Root>
 }
 
-function ServerDetail({ server, domain, busy, error, back, save, action, remove, backupRevision, backupProgress, backupError, runBackup }: {
+function ServerDetail({ server, domain, busy, error, back, save, action, remove, backupRevision, backupProgress, backupError, runBackup, runMods }: {
   server: Server; domain: string; busy: boolean; error: string; back: () => void
   save: (config: Config) => void; action: (action: Action) => void; remove: (confirmation: string) => void
+  runMods: (work: () => Promise<void>) => Promise<void>
   backupRevision: number; backupProgress: boolean
   backupError: (failure: unknown) => string
   runBackup: (work: () => Promise<void>) => Promise<void>
@@ -220,6 +222,7 @@ function ServerDetail({ server, domain, busy, error, back, save, action, remove,
         <Button type="submit" disabled={!dirty || !editable || busy}>설정 저장</Button>
       </div>
     </form>
+    {server.config.type === 'FABRIC' && <Mods server={server} busy={busy} editable={editable} run={runMods} />}
     <Backups id={server.id} busy={busy} revision={backupRevision} onError={backupError}
       run={(work, resetEdits) => runBackup(async () => {
         await work()
@@ -384,6 +387,10 @@ function App() {
         server ? <ServerDetail key={server.id + ':' + editVersion} server={server} domain={session.baseDomain} busy={busy} error={error} back={back}
           action={action => serverAction(server.id, action)}
           backupRevision={backupRevision} backupProgress={backupProgress} backupError={backupError}
+          runMods={work => run(async () => {
+            await work()
+            await refresh()
+          })}
           runBackup={work => run(async () => {
             try {
               await work()
