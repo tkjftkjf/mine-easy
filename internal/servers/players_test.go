@@ -123,6 +123,19 @@ func TestRunningServerSyncsPlayersOverRCONOnce(t *testing.T) {
 		t.Fatalf("unchanged state sent %q", rcon.commands)
 	}
 
+	// An error from an earlier attempt is stale once the same state is applied to this pod.
+	cm, s, err = m.load(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.PlayersError = "connect RCON: connection refused"
+	if err := m.reconcilePlayers(ctx, cm, id, &s); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := m.Players(ctx, id); err != nil || status.Error != "" || !status.Applied {
+		t.Fatalf("stale error kept: %+v, %v", status, err)
+	}
+
 	// Removing an op deops only names this manager granted, and the diff uses the stored list.
 	rcon.reset()
 	status, err = m.SetPlayers(ctx, id, Players{Whitelist: []string{"alice"}})

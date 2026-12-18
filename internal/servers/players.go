@@ -121,6 +121,8 @@ func (m *Manager) applyPlayers(ctx context.Context, id string, s *settings) {
 	}
 	key := playersKey(pod, s.Players)
 	if key == s.PlayersSync {
+		// Already applied to this pod, so an error recorded before that sync is stale.
+		s.PlayersError = ""
 		return
 	}
 	if err := m.pushPlayers(ctx, pod, id, *s); err != nil {
