@@ -31,6 +31,14 @@ type backupOperation struct {
 	Result       *string `json:"result,omitempty"`
 }
 
+// name is the public operation name shown while the operation runs.
+func (op backupOperation) name() string {
+	if op.Kind == "backup" && op.ApplyPending {
+		return "apply"
+	}
+	return op.Kind
+}
+
 func newBackupOperation(kind, backupID string, automatic bool) backupOperation {
 	id := strings.ToLower(rand.Text())
 	if backupID == "" {

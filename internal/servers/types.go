@@ -7,14 +7,17 @@ const (
 	Starting Status = "Starting"
 	Disabled Status = "Disabled"
 	Failed   Status = "Failed"
+	// Maintenance is reported while a backup, restore or delete operation runs.
+	Maintenance Status = "Maintenance"
 )
 
 type Server struct {
-	ID      string  `json:"id"`
-	Status  Status  `json:"status"`
-	Config  Config  `json:"config"`
-	Pending *Config `json:"pending,omitempty"`
-	Error   string  `json:"error,omitempty"`
+	ID        string  `json:"id"`
+	Status    Status  `json:"status"`
+	Operation string  `json:"operation,omitempty"`
+	Config    Config  `json:"config"`
+	Pending   *Config `json:"pending,omitempty"`
+	Error     string  `json:"error,omitempty"`
 }
 
 type Config struct {

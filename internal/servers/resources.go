@@ -270,7 +270,11 @@ func (m *Manager) status(ctx context.Context, id string, s settings) (Server, er
 	if s.RestoreBlocked {
 		return fail(s.OperationError)
 	}
-	if !s.Enabled || s.Operation != nil {
+	if s.Operation != nil {
+		server.Status, server.Operation = Maintenance, s.Operation.name()
+		return server, nil
+	}
+	if !s.Enabled {
 		return server, nil
 	}
 	if !m.eula {

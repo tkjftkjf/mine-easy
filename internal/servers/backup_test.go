@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -181,5 +182,42 @@ func TestRestoreRetainsCurrentServerAndResourceSettings(t *testing.T) {
 	want.MOTD = server.Config.MOTD
 	if !reflect.DeepEqual(got.Config, want) || got.Pending != nil {
 		t.Fatalf("settings after restore = %+v, want %+v with no pending edit", got, want)
+	}
+}
+
+func TestStatusReportsMaintenanceDuringBackup(t *testing.T) {
+	ctx, client, manager := backupTestManager(t)
+	server := create(t, manager, "alpha")
+	done := make(chan error, 1)
+	go func() {
+		_, err := manager.Backup(ctx, server.ID)
+		done <- err
+	}()
+
+	// The fake API has no kubelet, so the worker Pod stays Pending until the test finishes it.
+	pods := client.CoreV1().Pods(namespace)
+	var worker *corev1.Pod
+	must(t, wait.PollUntilContextTimeout(ctx, 10*time.Millisecond, 5*time.Second, true, func(ctx context.Context) (bool, error) {
+		list, err := pods.List(ctx, metav1.ListOptions{})
+		if err != nil || len(list.Items) == 0 {
+			return false, err
+		}
+		worker = &list.Items[0]
+		return true, nil
+	}))
+	during, err := manager.Get(ctx, server.ID)
+	must(t, err)
+	worker.Status.Phase = corev1.PodSucceeded
+	_, err = pods.UpdateStatus(ctx, worker, metav1.UpdateOptions{})
+	must(t, err)
+	must(t, <-done)
+
+	if during.Status != servers.Maintenance || during.Operation != "backup" {
+		t.Errorf("status during backup = %q operation %q, want Maintenance and backup", during.Status, during.Operation)
+	}
+	after, err := manager.Get(ctx, server.ID)
+	must(t, err)
+	if after.Status == servers.Maintenance || after.Operation != "" {
+		t.Errorf("status after backup = %q operation %q, want maintenance cleared", after.Status, after.Operation)
 	}
 }
