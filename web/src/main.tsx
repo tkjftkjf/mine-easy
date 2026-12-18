@@ -4,8 +4,8 @@ import { ArrowLeft, ArrowRight, Box, Check, ChevronRight, Copy, LogOut, Play, Pl
 import { api, ApiError, type Config, type Server, type Session } from './api'
 import { Mods } from './mods'
 import { Backups } from './backups'
-import { Button } from './components/ui/button'
-import { Dialog, DialogContent } from './components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { displayValue, groups, Settings } from './settings'
 import './style.css'
 
@@ -43,7 +43,7 @@ function Address({ address }: { address: string }) {
   }
   return <div className="address">
     <code>{address}</code>
-    <Button variant="ghost" className="icon-button" aria-label="접속 주소 복사" title="접속 주소 복사" onClick={copy}>
+    <Button variant="ghost" size="icon" aria-label="접속 주소 복사" title="접속 주소 복사" onClick={copy}>
       {copyState === '복사됨' ? <Check /> : <Copy />}
     </Button>
     <span className="copy-result" role="status">{copyState}</span>
@@ -148,14 +148,14 @@ function CreateServer({ defaults, domain, busy, back, save }: {
 function DeleteServer({ name, busy, error, remove }: { name: string; busy: boolean; error: string; remove: (confirmation: string) => void }) {
   const [confirmation, setConfirmation] = useState('')
   const [submitted, setSubmitted] = useState(false)
-  return <Dialog.Root onOpenChange={open => { if (open) { setConfirmation(''); setSubmitted(false) } }}>
-    <Dialog.Trigger asChild><Button variant="destructive" disabled={busy}><Trash2 /> 서버 삭제</Button></Dialog.Trigger>
+  return <Dialog onOpenChange={open => { if (open) { setConfirmation(''); setSubmitted(false) } }}>
+    <DialogTrigger asChild><Button variant="destructive" disabled={busy}><Trash2 /> 서버 삭제</Button></DialogTrigger>
     <DialogContent>
       <div className="tile danger-tile"><TriangleAlert /></div>
-      <Dialog.Title>서버를 영구 삭제할까요?</Dialog.Title>
-      <Dialog.Description className="muted">
+      <DialogTitle>서버를 영구 삭제할까요?</DialogTitle>
+      <DialogDescription className="muted">
         이 서버의 월드, 플레이어 데이터, 백업이 영구 삭제됩니다. 삭제를 되돌릴 수 없습니다.
-      </Dialog.Description>
+      </DialogDescription>
       <form onSubmit={event => {
         event.preventDefault()
         if (!busy && confirmation === name) {
@@ -168,12 +168,12 @@ function DeleteServer({ name, busy, error, remove }: { name: string; busy: boole
           <input autoComplete="off" value={confirmation} onChange={event => setConfirmation(event.target.value)} required />
         </label>
         <div className="form-actions">
-          <Dialog.Close asChild><Button variant="outline">닫기</Button></Dialog.Close>
+          <DialogClose asChild><Button variant="outline">닫기</Button></DialogClose>
           <Button type="submit" variant="destructive" disabled={busy || confirmation !== name}>{busy ? '삭제 중…' : '영구 삭제'}</Button>
         </div>
       </form>
     </DialogContent>
-  </Dialog.Root>
+  </Dialog>
 }
 
 function ServerDetail({ server, domain, busy, error, back, save, action, remove, backupRevision, backupProgress, backupError, runBackup, runMods }: {

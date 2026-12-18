@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Archive, Plus, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
 import { api, type Backup } from './api'
-import { Button } from './components/ui/button'
-import { Dialog, DialogContent } from './components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 
 type Operation = 'create' | 'restore' | 'delete'
 type Confirmation = { operation: 'restore' | 'delete'; backup: Backup }
@@ -96,22 +96,22 @@ export function Backups({ id, busy, revision, onError, run }: {
         </div>
       </li>)}
     </ul>}
-    <Dialog.Root open={Boolean(confirmation)} onOpenChange={open => { if (!open) setConfirmation(undefined) }}>
+    <Dialog open={Boolean(confirmation)} onOpenChange={open => { if (!open) setConfirmation(undefined) }}>
       {confirmation && <DialogContent>
         <div className="tile danger-tile"><TriangleAlert aria-hidden="true" /></div>
-        <Dialog.Title>{restoring ? '이 백업을 복원할까요?' : '이 백업을 삭제할까요?'}</Dialog.Title>
-        <Dialog.Description className="muted">
+        <DialogTitle>{restoring ? '이 백업을 복원할까요?' : '이 백업을 삭제할까요?'}</DialogTitle>
+        <DialogDescription className="muted">
           {dateFormat.format(new Date(confirmation.backup.createdAt))}에 만든 백업입니다. {restoring
             ? '현재 월드와 플레이어 데이터가 백업 시점으로 돌아갑니다. 백업 이후 변경 내용이 사라지고, 실행 중인 서버는 잠시 중지됩니다.'
             : '선택한 백업을 영구 삭제합니다. 삭제를 되돌릴 수 없습니다.'}
-        </Dialog.Description>
+        </DialogDescription>
         <div className="form-actions">
-          <Dialog.Close asChild><Button variant="outline">취소</Button></Dialog.Close>
+          <DialogClose asChild><Button variant="outline">취소</Button></DialogClose>
           <Button variant="destructive" disabled={busy} onClick={() => execute(confirmation.operation, confirmation.backup)}>
             {restoring ? '백업으로 복원' : '백업 영구 삭제'}
           </Button>
         </div>
       </DialogContent>}
-    </Dialog.Root>
+    </Dialog>
   </section>
 }

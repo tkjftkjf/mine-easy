@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Search, Trash2 } from 'lucide-react'
 import { api, type Project, type Server } from './api'
-import { Button } from './components/ui/button'
+import { Button } from "@/components/ui/button"
 
 export function Mods({ server, busy, editable, run }: {
   server: Server
