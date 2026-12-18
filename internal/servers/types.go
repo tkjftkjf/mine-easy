@@ -42,6 +42,8 @@ type Config struct {
 	Heap               string `json:"heap"`
 	Storage            string `json:"storage"`
 	Mods               []Mod  `json:"mods"`
+	// IconHash is the SHA-256 of the 64x64 PNG icon; the icon itself is managed only through the icon API.
+	IconHash string `json:"iconHash,omitempty"`
 }
 
 // Mod is a Modrinth Fabric mod pinned to one version; Pinned mods are not updated.

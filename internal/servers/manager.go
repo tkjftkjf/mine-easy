@@ -175,7 +175,30 @@ func decode(cm *core.ConfigMap) (settings, error) {
 	return s, nil
 }
 
+// target is the config the next restart runs: the pending config if one is staged, otherwise the applied one.
+func (s settings) target() Config {
+	if s.Pending != nil {
+		return *s.Pending
+	}
+	return s.Config
+}
+
+// stage applies c directly to an unstarted server. A started server keeps running its config and queues c as Pending.
+func (s *settings) stage(c Config) {
+	if s.Enabled || s.Started || s.Revision != "" {
+		s.Config.Subdomain = c.Subdomain
+		s.Config.Name = c.Name
+		s.Pending = nil
+		if !reflect.DeepEqual(s.Config, c) {
+			s.Pending = &c
+		}
+	} else {
+		s.Config, s.Pending = c, nil
+	}
+}
+
 func (m *Manager) save(ctx context.Context, cm *core.ConfigMap, s settings) error {
+	pruneIcons(cm, s)
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -304,6 +327,7 @@ func (m *Manager) Create(ctx context.Context, c Config) (Server, error) {
 	if err := m.checkRoute(ctx, id, c); err != nil {
 		return Server{}, err
 	}
+	c.IconHash = "" // Icons are set through SetIcon; a client-supplied hash would reference a missing entry.
 	s := settings{Config: c}
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -349,16 +373,8 @@ func (m *Manager) Update(ctx context.Context, id string, c Config) (Server, erro
 	if err := m.checkRoute(ctx, id, c); err != nil {
 		return Server{}, err
 	}
-	if s.Enabled || s.Started || s.Revision != "" {
-		s.Config.Subdomain = c.Subdomain
-		s.Config.Name = c.Name
-		s.Pending = nil
-		if !reflect.DeepEqual(s.Config, c) {
-			s.Pending = &c
-		}
-	} else {
-		s.Config, s.Pending = c, nil
-	}
+	c.IconHash = s.target().IconHash // The icon changes only through SetIcon and DeleteIcon.
+	s.stage(c)
 	if err := m.save(ctx, cm, s); err != nil {
 		return Server{}, err
 	}

@@ -23,6 +23,8 @@ import (
 
 const templateRevision = "mine-easy.io/workload-revision"
 
+const iconMountPath = "/config-icon"
+
 var heapPattern = regexp.MustCompile(`^([1-9][0-9]{0,8})([kKmMgG])(?:i)?$`)
 
 func heapMemory(heap string) (resource.Quantity, error) {
@@ -262,6 +264,20 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 				PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: name + "-world"},
 			},
 		}},
+	}
+	if c.IconHash != "" {
+		// Mount only the icon entry, never the whole settings ConfigMap; itzg copies the file into /data at startup.
+		container := &pod.Containers[0]
+		container.Env = append(container.Env,
+			core.EnvVar{Name: "ICON", Value: iconMountPath + "/server-icon.png"},
+			core.EnvVar{Name: "OVERRIDE_ICON", Value: "TRUE"})
+		container.VolumeMounts = append(container.VolumeMounts, core.VolumeMount{Name: "icon", MountPath: iconMountPath, ReadOnly: true})
+		pod.Volumes = append(pod.Volumes, core.Volume{Name: "icon", VolumeSource: core.VolumeSource{
+			ConfigMap: &core.ConfigMapVolumeSource{
+				LocalObjectReference: core.LocalObjectReference{Name: settingsName(id)},
+				Items:                []core.KeyToPath{{Key: iconKey(c.IconHash), Path: "server-icon.png"}},
+			},
+		}})
 	}
 	b, err := json.Marshal(pod)
 	if err != nil {

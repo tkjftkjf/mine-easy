@@ -696,6 +696,88 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/icon:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    get:
+      operationId: getIcon
+      summary: Read the icon the server uses, or the pending icon if one is staged
+      responses:
+        "200":
+          description: The 64x64 PNG icon.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: setIcon
+      summary: Upload a server icon. Images are center-cropped and scaled to 64x64 PNG, up to 1 MiB.
+      description: Running servers stage the icon until the next restart. Stopped servers apply it at once.
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/gif:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The server with the icon applied or staged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteIcon
+      summary: Remove the server icon. Running servers stage the removal until the next restart.
+      responses:
+        "200":
+          description: The server with the icon removal applied or staged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     sessionCookie:
@@ -901,6 +983,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Mod"
+        iconHash:
+          type: string
+          readOnly: true
+          description: SHA-256 of the 64x64 PNG icon. Change the icon through the icon endpoints, not this field.
+          pattern: "^[0-9a-f]{64}$"
     PlayerName:
       type: string
       pattern: "^[A-Za-z0-9_]{3,16}$"
