@@ -968,7 +968,7 @@ components:
           enum: [backup, restore, delete, apply]
         config:
           $ref: "#/components/schemas/Config"
-        pendingFile: {type: string}
+        pendingFiles: {type: array, items: {type: string}}
         pending:
           description: Configuration that applies on the next start or restart. Absent when nothing is pending.
           $ref: "#/components/schemas/Config"

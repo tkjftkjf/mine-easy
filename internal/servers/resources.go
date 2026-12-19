@@ -302,9 +302,7 @@ func (m *Manager) workload(id string, anchor *core.ConfigMap, s settings) (*apps
 
 func (m *Manager) status(ctx context.Context, id string, s settings) (Server, error) {
 	server := Server{ID: id, Config: s.Config, Pending: s.Pending, Status: Disabled, Error: s.OperationError}
-	if s.Edit != nil {
-		server.PendingFile = s.Edit.Path
-	}
+	server.PendingFiles = sortedPaths(s.Edits)
 	if s.Deleting {
 		server.Status, server.Error = Deleting, s.DeleteBlocker
 		return server, nil

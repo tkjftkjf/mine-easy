@@ -14,13 +14,13 @@ const (
 )
 
 type Server struct {
-	PendingFile string  `json:"pendingFile,omitempty"`
-	ID          string  `json:"id"`
-	Status      Status  `json:"status"`
-	Operation   string  `json:"operation,omitempty"`
-	Config      Config  `json:"config"`
-	Pending     *Config `json:"pending,omitempty"`
-	Error       string  `json:"error,omitempty"`
+	PendingFiles []string `json:"pendingFiles,omitempty"`
+	ID           string   `json:"id"`
+	Status       Status   `json:"status"`
+	Operation    string   `json:"operation,omitempty"`
+	Config       Config   `json:"config"`
+	Pending      *Config  `json:"pending,omitempty"`
+	Error        string   `json:"error,omitempty"`
 }
 
 type Config struct {

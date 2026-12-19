@@ -24,7 +24,7 @@ func TestModFileValidation(t *testing.T) {
 }
 
 func TestPendingFileSurvivesOtherEdits(t *testing.T) {
-	s := settings{Config: Config{Type: "FABRIC"}, Started: true, Edit: &fileEdit{Path: "servercore/config.yml"}}
+	s := settings{Config: Config{Type: "FABRIC"}, Started: true, Edits: map[string]fileEdit{"servercore/config.yml": {}}}
 	s.stage(s.Config)
 	if s.Pending == nil {
 		t.Fatal("missing pending state")

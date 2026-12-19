@@ -24,12 +24,12 @@ type backupRecord struct {
 }
 
 type backupOperation struct {
-	Edit         *fileEdit `json:"modFile,omitempty"`
-	ID           string    `json:"id"`
-	Kind         string    `json:"kind"`
-	Backup       Backup    `json:"backup"`
-	ApplyPending bool      `json:"applyPending,omitempty"`
-	Result       *string   `json:"result,omitempty"`
+	Edits        map[string]fileEdit `json:"modFiles,omitempty"`
+	ID           string              `json:"id"`
+	Kind         string              `json:"kind"`
+	Backup       Backup              `json:"backup"`
+	ApplyPending bool                `json:"applyPending,omitempty"`
+	Result       *string             `json:"result,omitempty"`
 }
 
 // name is the public operation name shown while the operation runs.
@@ -183,7 +183,7 @@ func (m *Manager) runOperation(ctx context.Context, id string, op backupOperatio
 			s.Backups = append(s.Backups, backupRecord{Backup: op.Backup, Config: s.Config})
 			if op.ApplyPending {
 				s.Config, s.Pending = *s.Pending, nil
-				s.Edit = nil
+				s.Edits = nil
 				s.Enabled, s.Started, s.Revision = true, true, rand.Text()
 			}
 		case "restore":
@@ -196,7 +196,7 @@ func (m *Manager) runOperation(ctx context.Context, id string, op backupOperatio
 			}
 			s.Config, s.Pending, s.Revision = config, nil, rand.Text()
 			s.RestoreBlocked = false
-			s.Edit = nil
+			s.Edits = nil
 			// The restored world brings its own whitelist.json and ops.json. Re-sync the desired state
 			// on the next reconcile; ops granted only by the restored file stay until the list changes.
 			s.PlayersSync = ""

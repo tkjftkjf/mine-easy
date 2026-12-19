@@ -53,20 +53,20 @@ type Manager struct {
 }
 
 type settings struct {
-	Edit           *fileEdit        `json:"modFile,omitempty"`
-	Config         Config           `json:"config"`
-	Pending        *Config          `json:"pending,omitempty"`
-	Enabled        bool             `json:"enabled"`
-	Deleting       bool             `json:"deleting,omitempty"`
-	Revision       string           `json:"revision,omitempty"`
-	Started        bool             `json:"started,omitempty"`
-	Backups        []backupRecord   `json:"backups,omitempty"`
-	Operation      *backupOperation `json:"backupOperation,omitempty"`
-	OperationError string           `json:"operationError,omitempty"`
-	DeleteBlocker  string           `json:"deleteBlocker,omitempty"`
-	RestoreBlocked bool             `json:"restoreBlocked,omitempty"`
-	LastDaily      string           `json:"lastDailyBackup,omitempty"`
-	Players        Players          `json:"players"`
+	Edits          map[string]fileEdit `json:"modFiles,omitempty"`
+	Config         Config              `json:"config"`
+	Pending        *Config             `json:"pending,omitempty"`
+	Enabled        bool                `json:"enabled"`
+	Deleting       bool                `json:"deleting,omitempty"`
+	Revision       string              `json:"revision,omitempty"`
+	Started        bool                `json:"started,omitempty"`
+	Backups        []backupRecord      `json:"backups,omitempty"`
+	Operation      *backupOperation    `json:"backupOperation,omitempty"`
+	OperationError string              `json:"operationError,omitempty"`
+	DeleteBlocker  string              `json:"deleteBlocker,omitempty"`
+	RestoreBlocked bool                `json:"restoreBlocked,omitempty"`
+	LastDaily      string              `json:"lastDailyBackup,omitempty"`
+	Players        Players             `json:"players"`
 	// PlayersSync is the pod and players state last applied over RCON; AppliedOps are the ops granted then.
 	PlayersSync  string   `json:"playersSync,omitempty"`
 	AppliedOps   []string `json:"appliedOps,omitempty"`
@@ -190,7 +190,7 @@ func (s *settings) stage(c Config) {
 		s.Config.Subdomain = c.Subdomain
 		s.Config.Name = c.Name
 		s.Pending = nil
-		if s.Edit != nil || !reflect.DeepEqual(s.Config, c) {
+		if len(s.Edits) > 0 || !reflect.DeepEqual(s.Config, c) {
 			s.Pending = &c
 		}
 	} else {
@@ -200,8 +200,14 @@ func (s *settings) stage(c Config) {
 
 func (m *Manager) save(ctx context.Context, cm *core.ConfigMap, s settings) error {
 	pruneIcons(cm, s)
-	if s.Edit == nil {
-		delete(cm.Data, editKey)
+	keep := make(map[string]bool, len(s.Edits))
+	for name := range s.Edits {
+		keep[editKey(name)] = true
+	}
+	for key := range cm.Data {
+		if strings.HasPrefix(key, editPrefix) && !keep[key] {
+			delete(cm.Data, key)
+		}
 	}
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -378,7 +384,7 @@ func (m *Manager) Update(ctx context.Context, id string, c Config) (Server, erro
 		return Server{}, err
 	}
 	c.IconHash = s.target().IconHash // The icon changes only through SetIcon and DeleteIcon.
-	if s.Edit != nil && c.Type != "FABRIC" {
+	if len(s.Edits) > 0 && c.Type != "FABRIC" {
 		return Server{}, ErrConflict
 	}
 	s.stage(c)
@@ -407,7 +413,7 @@ func (m *Manager) Action(ctx context.Context, id, action string) (Server, error)
 	case "stop":
 		s.Enabled = false
 	case "cancel":
-		s.Edit = nil
+		s.Edits = nil
 		s.Pending = nil
 	case "start", "restart":
 		if s.RestoreBlocked {
@@ -423,7 +429,7 @@ func (m *Manager) Action(ctx context.Context, id, action string) (Server, error)
 			if s.Pending != nil {
 				op := newBackupOperation("backup", "", true)
 				op.ApplyPending = true
-				op.Edit = s.Edit
+				op.Edits = s.Edits
 				if err := m.beginOperation(ctx, cm, id, s, op); err != nil {
 					return Server{}, err
 				}

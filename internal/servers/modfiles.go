@@ -19,7 +19,18 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 )
 
-const editKey = "pending-mod-file"
+const editPrefix = "pending-mod-file-"
+
+func editKey(name string) string { return editPrefix + digest(name) }
+func sortedPaths(edits map[string]fileEdit) []string {
+	var paths []string
+	for name := range edits {
+		paths = append(paths, name)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
 const maxFile = 24 << 10
 
 var configPath = regexp.MustCompile(`^([A-Za-z0-9_][A-Za-z0-9_.-]{0,79}/)?[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\.(yml|yaml|properties|json|toml|json5)$`)
@@ -31,7 +42,6 @@ type ModFile struct {
 }
 
 type fileEdit struct {
-	Path     string `json:"path"`
 	Original string `json:"original"`
 	Digest   string `json:"digest"`
 }
@@ -165,8 +175,8 @@ func (m *Manager) ModFile(ctx context.Context, id, file string) (ModFile, error)
 	if err != nil {
 		return ModFile{}, err
 	}
-	if s.Edit != nil && s.Edit.Path == file {
-		return ModFile{file, cm.Data[editKey], s.Edit.Digest}, nil
+	if e, ok := s.Edits[file]; ok {
+		return ModFile{file, cm.Data[editKey(file)], e.Digest}, nil
 	}
 	raw, err := m.readConfig(ctx, id, file)
 	if err != nil {
@@ -200,21 +210,24 @@ func (m *Manager) StageModFile(ctx context.Context, id string, f ModFile) (Serve
 		return Server{}, err
 	}
 	original := current.Revision
-	if s.Edit != nil {
-		if s.Edit.Path != f.Path || s.Edit.Digest != f.Revision {
-			return Server{}, fmt.Errorf("%w: 먼저 대기 중인 파일을 적용하거나 취소하세요", ErrConflict)
+	if e, ok := s.Edits[f.Path]; ok {
+		if e.Digest != f.Revision {
+			return Server{}, fmt.Errorf("%w: 파일을 다시 열어 주세요", ErrConflict)
 		}
-		original = s.Edit.Original
+		original = e.Original
 	}
 	if f.Content == current.Content {
 		return m.status(ctx, id, s)
 	}
 	c := s.target()
 	if digest(f.Content) == original {
-		s.Edit = nil
+		delete(s.Edits, f.Path)
 	} else {
-		s.Edit = &fileEdit{f.Path, original, digest(f.Content)}
-		cm.Data[editKey] = f.Content
+		if s.Edits == nil {
+			s.Edits = make(map[string]fileEdit)
+		}
+		s.Edits[f.Path] = fileEdit{Original: original, Digest: digest(f.Content)}
+		cm.Data[editKey(f.Path)] = f.Content
 	}
 	s.stage(c)
 	if err = m.save(ctx, cm, s); err != nil {

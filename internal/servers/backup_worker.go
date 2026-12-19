@@ -31,30 +31,61 @@ mv "$temporary" "$archive"
 fi
 `
 
-// Only the offline apply worker gets write access. A retry after rename is a no-op.
+// Check every original before backing up or changing any file. A recovered
+// operation may already have renamed some files after publishing its archive.
 const checkFileScript = `
 test ! -L /world/config
 cd /world/config
-test ! -L "${2%%/*}" && test ! -L "$2" && test -f "$2" || exit 1
-test "$(stat -c %h "$2")" = 1
-current=$(sha256sum "$2")
-current=${current%% *}
-if test "$current" = "$4" && test -f "/backup/$1.tar"; then exit 0; fi
-if test "$current" != "$3"; then
-  echo 'Config file changed. Cancel the pending edit and reload.' > /dev/termination-log
-  exit 1
-fi
+check_files() {
+  archive="/backup/$1.tar"
+  shift
+  while test "$#" -gt 0; do
+    test ! -L "${1%%/*}" && test ! -L "$1" && test -f "$1" || exit 1
+    test "$(stat -c %h "$1")" = 1
+    current=$(sha256sum "$1")
+    current=${current%% *}
+    if test "$current" != "$2"; then
+      if test "$current" != "$3" || test ! -f "$archive"; then
+        echo "Config changed: $1. Cancel pending edits and reload." > /dev/termination-log
+        exit 1
+      fi
+    fi
+    shift 3
+  done
+}
+check_files "$@"
 `
 
+// Prepare every replacement on the world filesystem before renaming any.
+// Keep originals for rollback if a rename fails.
 const applyFileScript = `
-tmp=$(mktemp "$2.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-printf '%s' "$EDIT_CONTENT" > "$tmp"
-check=$(sha256sum "$tmp")
-test "${check%% *}" = "$4"
-chown "$(stat -c %u:%g "$2")" "$tmp"
-chmod "$(stat -c %a "$2")" "$tmp"
-mv -f "$tmp" "$2"
+shift
+stage=$(mktemp -d /world/.mod-files.XXXXXX)
+rollback() {
+  for file in $changed; do
+    mv -f "$stage/old/$file" "$file" || exit 1
+  done
+  rm -rf "$stage"
+}
+changed=""
+trap rollback EXIT
+files=""
+while test "$#" -gt 0; do
+  dir=$(dirname "$1")
+  mkdir -p "$stage/new/$dir" "$stage/old/$dir"
+  cp -p "$1" "$stage/old/$1"
+  cp -p "$1" "$stage/new/$1"
+  cat "/edits/$1" > "$stage/new/$1"
+  check=$(sha256sum "$stage/new/$1")
+  test "${check%% *}" = "$3"
+  files="$files $1"
+  shift 3
+done
+for file in $files; do
+  mv -f "$stage/new/$file" "$file"
+  changed="$changed $file"
+done
+changed=""
 `
 
 // A failed or interrupted restore keeps originals in the transaction directory.
@@ -165,15 +196,24 @@ func (m *Manager) workerPod(id string, op backupOperation) (*core.Pod, error) {
 			},
 		},
 	}
-	if e := op.Edit; e != nil {
-		if !op.ApplyPending || op.Kind != "backup" || !configPath.MatchString(e.Path) {
+	if len(op.Edits) > 0 {
+		if !op.ApplyPending || op.Kind != "backup" {
 			return nil, ErrInvalid
 		}
 		c := &pod.Spec.Containers[0]
 		c.Command[2] = checkFileScript + backupScript + applyFileScript
-		c.Command = append(c.Command, e.Path, e.Original, e.Digest)
+		projection := &core.ConfigMapVolumeSource{LocalObjectReference: core.LocalObjectReference{Name: settingsName(id)}}
+		for _, name := range sortedPaths(op.Edits) {
+			if !configPath.MatchString(name) {
+				return nil, ErrInvalid
+			}
+			e := op.Edits[name]
+			c.Command = append(c.Command, name, e.Original, e.Digest)
+			projection.Items = append(projection.Items, core.KeyToPath{Key: editKey(name), Path: name})
+		}
+		pod.Spec.Volumes = append(pod.Spec.Volumes, core.Volume{Name: "edits", VolumeSource: core.VolumeSource{ConfigMap: projection}})
 		c.VolumeMounts[0].ReadOnly = false
-		c.Env = []core.EnvVar{{Name: "EDIT_CONTENT", ValueFrom: &core.EnvVarSource{ConfigMapKeyRef: &core.ConfigMapKeySelector{LocalObjectReference: core.LocalObjectReference{Name: settingsName(id)}, Key: editKey}}}}
+		c.VolumeMounts = append(c.VolumeMounts, core.VolumeMount{Name: "edits", MountPath: "/edits", ReadOnly: true})
 	}
 	return pod, nil
 }

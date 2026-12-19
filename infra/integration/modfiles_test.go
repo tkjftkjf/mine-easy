@@ -65,14 +65,14 @@ func TestK3dModFiles(t *testing.T) {
 		})
 		must(pods.Delete(ctx, p.Name, meta.DeleteOptions{}))
 	}
-	seed("mkdir -p /data/config/servercore; echo 'enabled: false' >/data/config/servercore/config.yml; ln -s /etc/passwd /data/config/bad.yml")
+	seed("mkdir -p /data/config/servercore; echo 'a=1' >/data/config/lithium.properties; echo 'enabled: false' >/data/config/servercore/config.yml; ln -s /etc/passwd /data/config/bad.yml")
 	req := authenticatedAPI(t, ctx, m)
 	base := "/api/servers/" + s.ID
 	files := base + "/mod-files"
 	req(ctx, "GET", files+"?path=../server.properties", nil, 400, nil)
 	var paths []string
 	req(ctx, "GET", files, nil, 200, &paths)
-	if len(paths) != 1 || paths[0] != "servercore/config.yml" {
+	if len(paths) != 2 || paths[1] != "servercore/config.yml" {
 		t.Fatal(paths)
 	}
 	var f servers.ModFile
@@ -83,7 +83,7 @@ func TestK3dModFiles(t *testing.T) {
 	}
 	f.Content = "enabled: true\n"
 	req(ctx, "PUT", files, f, 200, &s)
-	if s.PendingFile != f.Path || s.Pending == nil {
+	if len(s.PendingFiles) != 1 || s.PendingFiles[0] != f.Path || s.Pending == nil {
 		t.Fatal(s)
 	}
 	req(ctx, "PUT", files, f, 409, nil)
@@ -94,9 +94,21 @@ func TestK3dModFiles(t *testing.T) {
 	}
 	f.Content = "enabled: true\n"
 	req(ctx, "PUT", files, f, 200, &s)
+	var second servers.ModFile
+	readSecond := func() { req(ctx, "GET", files+"?path=lithium.properties", nil, 200, &second) }
+	readSecond()
+	second.Content = "a=2\n"
+	req(ctx, "PUT", files, second, 200, &s)
+	if len(s.PendingFiles) != 2 {
+		t.Fatal(s.PendingFiles)
+	}
+	readSecond()
+	second.Content = "a=3\n"
+	req(ctx, "PUT", files, second, 200, &s)
+	seed("grep -qx 'a=1' /data/config/lithium.properties && grep -qx 'enabled: false' /data/config/servercore/config.yml")
 	s = servers.Server{} // Decode omitted optional fields into a fresh response.
 	req(ctx, "POST", base+"/start", nil, 200, &s)
-	if s.Pending != nil || s.PendingFile != "" {
+	if s.Pending != nil || len(s.PendingFiles) != 0 {
 		t.Fatal(s)
 	}
 	req(ctx, "POST", base+"/stop", nil, 200, &s)
@@ -104,12 +116,22 @@ func TestK3dModFiles(t *testing.T) {
 	if f.Content != "enabled: true\n" {
 		t.Fatal(f)
 	}
+	readSecond()
+	if second.Content != "a=3\n" {
+		t.Fatal(second)
+	}
 	backups, err := m.Backups(ctx, s.ID)
 	must(err)
 	if len(backups) != 1 || !backups[0].Automatic {
 		t.Fatal(backups)
 	}
 	must(m.Restore(ctx, s.ID, backups[0].ID))
+	readSecond()
+	if second.Content != "a=1\n" {
+		t.Fatal(second)
+	}
+	second.Content = "a=4\n"
+	req(ctx, "PUT", files, second, 200, nil)
 	read()
 	if f.Content != "enabled: false\n" {
 		t.Fatal("backup did not retain original")
@@ -122,6 +144,10 @@ func TestK3dModFiles(t *testing.T) {
 	}
 	req(ctx, "POST", base+"/cancel", nil, 200, nil)
 	read()
+	readSecond()
+	if second.Content != "a=1\n" {
+		t.Fatal("partial application")
+	}
 	if f.Content != "enabled: false # external change\n" {
 		t.Fatal("external change was lost")
 	}
