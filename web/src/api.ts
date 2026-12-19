@@ -45,7 +45,7 @@ export interface Server {
   operation?: 'backup' | 'restore' | 'delete' | 'apply'
   config: Config
   pending?: Config
-  pendingFile?: string
+  pendingFiles?: string[]
   error?: string
 }
 

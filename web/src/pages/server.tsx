@@ -32,7 +32,7 @@ function pendingChanges(server: Server) {
   const before = server.config.mods ?? [], after = pending.mods ?? []
   if (JSON.stringify(before) !== JSON.stringify(after)) rows.push({ label: 'Fabric 모드', from: before.length + '개', to: after.length + '개' })
   if ((pending.iconHash ?? '') !== (server.config.iconHash ?? '')) rows.push({ label: '서버 아이콘', from: server.config.iconHash ? '있음' : '없음', to: pending.iconHash ? '새 아이콘' : '없음' })
-  if (server.pendingFile) rows.push({ label: '모드 설정 파일', from: server.pendingFile, to: '수정됨' })
+  for (const file of server.pendingFiles ?? []) rows.push({ label: file, from: '모드 설정', to: '수정됨' })
   return rows
 }
 

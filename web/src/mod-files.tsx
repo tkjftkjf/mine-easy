@@ -15,6 +15,8 @@ export function ModFiles({ server }: { server: Server }) {
   const [file, setFile] = useState<ModFile>()
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState('')
+  const [saved, setSaved] = useState('')
+  const pending = server.pendingFiles ?? []
   const [error, setError] = useState('')
   const url = 'servers/' + encodeURIComponent(server.id) + '/mod-files'
   const editable = (server.status === 'Running' || server.status === 'Disabled') && (server.pending ?? server.config).type === 'FABRIC'
@@ -26,6 +28,7 @@ export function ModFiles({ server }: { server: Server }) {
   async function load(path?: string) {
     if (locked || !discard()) return
     setError('')
+    setSaved('')
     setLoading(path ?? '파일 목록')
     try {
       if (!path) {
@@ -53,7 +56,7 @@ export function ModFiles({ server }: { server: Server }) {
         return
       }
       setFile(undefined)
-      setOpen(false)
+      setSaved(file.path)
       await refresh()
     })
   }
@@ -61,7 +64,7 @@ export function ModFiles({ server }: { server: Server }) {
   return <Card>
     <CardHeader>
       <CardTitle><h3>모드 설정 파일</h3></CardTitle>
-      <CardDescription>{server.pendingFile ? '적용 대기 · ' + server.pendingFile : '서버를 한 번 실행하면 모드가 생성한 설정 파일을 편집할 수 있습니다.'}</CardDescription>
+      <CardDescription>{pending.length ? '적용 대기 ' + pending.length + '개 · ' + pending.join(', ') : '서버를 한 번 실행하면 모드가 생성한 설정 파일을 편집할 수 있습니다.'}</CardDescription>
       <CardAction>
         <Dialog open={open} onOpenChange={next => {
           if (busy || (!next && !discard())) return
@@ -74,15 +77,15 @@ export function ModFiles({ server }: { server: Server }) {
           <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl">
             <DialogHeader>
               <DialogTitle>모드 설정 파일</DialogTitle>
-              <DialogDescription>한 번에 한 파일을 저장할 수 있습니다. 다음 시작이나 재시작 시 백업에 성공하면 적용됩니다.</DialogDescription>
+              <DialogDescription>여러 파일을 차례로 저장할 수 있습니다. 직접 {server.status === 'Disabled' ? '변경 적용 후 시작' : '변경 적용 후 재시작'}을 누르면 백업 후 한 번에 적용됩니다.</DialogDescription>
             </DialogHeader>
             <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
               <nav className="flex max-h-32 flex-col gap-1 overflow-auto rounded-lg border p-1 sm:max-h-[55dvh]" aria-label="설정 파일">
                 {files.map(name => <button key={name} type="button" aria-pressed={file?.path === name}
-                  disabled={locked || (server.pendingFile !== undefined && server.pendingFile !== name)}
+                  disabled={locked}
                   onClick={() => void load(name)}
                   className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-muted aria-pressed:bg-accent disabled:opacity-50">
-                  <FileCode2 className="size-4 shrink-0"/><span className="break-all">{name}{name === server.pendingFile && ' · 대기'}</span>
+                  <FileCode2 className="size-4 shrink-0"/><span className="break-all">{name}{pending.includes(name) && ' · 대기'}</span>
                 </button>)}
                 {!files.length && !loading && !error && <p className="p-3 text-muted-foreground">편집할 설정 파일이 없습니다.</p>}
               </nav>
@@ -97,11 +100,12 @@ export function ModFiles({ server }: { server: Server }) {
                       <span>{/\.ya?ml$|\.json$/.test(file.path) ? '저장할 때 문법을 검사합니다.' : '문법은 직접 확인해 주세요.'}</span>
                       <span className={bytes > 24576 ? 'text-destructive' : ''}>{(bytes / 1024).toFixed(1)} / 24 KiB</span>
                     </div>
-                  </> : <p className="grid min-h-44 place-items-center rounded-lg border border-dashed text-muted-foreground">편집할 파일을 선택하세요.</p>}
+                  </> : <p className="grid min-h-44 place-items-center rounded-lg border border-dashed text-muted-foreground"><span role="status" className="break-all p-4 text-center">{saved ? saved + ' 저장 완료 · 다른 파일을 선택하거나 창을 닫으세요.' : '편집할 파일을 선택하세요.'}</span></p>}
               </div>
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => { if (discard()) { setFile(undefined); setOpen(false) } }}>닫기</Button>
               <Button variant="outline" disabled={!dirty || locked} onClick={() => { setDraft(file!.content); setError('') }}>되돌리기</Button>
               <Button disabled={!dirty || locked || !editable || bytes > 24576} onClick={save}>적용 대기로 저장</Button>
             </DialogFooter>
