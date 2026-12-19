@@ -112,6 +112,24 @@ func (a *api) routes() []route {
 		{"POST /api/servers/{id}/backups", a.backup},
 		{"DELETE /api/servers/{id}/backups/{backup}", a.deleteBackup},
 		{"POST /api/servers/{id}/backups/{backup}/restore", a.restoreBackup},
+		{"GET /api/servers/{id}/mod-files", func(w http.ResponseWriter, r *http.Request) {
+			id := r.PathValue("id")
+			if r.URL.Query().Has("path") {
+				file, err := a.manager.ModFile(r.Context(), id, r.URL.Query().Get("path"))
+				respond(w, http.StatusOK, file, err)
+				return
+			}
+			files, err := a.manager.ModFiles(r.Context(), id)
+			respond(w, http.StatusOK, files, err)
+		}},
+		{"PUT /api/servers/{id}/mod-files", func(w http.ResponseWriter, r *http.Request) {
+			var f servers.ModFile
+			if !decodeJSON(w, r, &f) {
+				return
+			}
+			server, err := a.manager.StageModFile(r.Context(), r.PathValue("id"), f)
+			respond(w, http.StatusOK, server, err)
+		}},
 		{"GET /api/servers/{id}/icon", a.getIcon},
 		{"PUT /api/servers/{id}/icon", a.setIcon},
 		{"DELETE /api/servers/{id}/icon", a.deleteIcon},

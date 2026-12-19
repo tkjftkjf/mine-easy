@@ -24,10 +24,37 @@ var validOperationID = regexp.MustCompile(`^[a-z2-7]{26}$`)
 const backupScript = `
 archive="/backup/$1.tar"
 temporary="$archive.partial"
-test ! -e "$archive" || exit 0
+if test ! -e "$archive"; then
 trap 'rm -f "$temporary"' EXIT
 tar -C /world --exclude=./.mine-easy-restore --exclude=./lost+found -cf "$temporary" .
 mv "$temporary" "$archive"
+fi
+`
+
+// Only the offline apply worker gets write access. A retry after rename is a no-op.
+const checkFileScript = `
+test ! -L /world/config
+cd /world/config
+test ! -L "${2%%/*}" && test ! -L "$2" && test -f "$2" || exit 1
+test "$(stat -c %h "$2")" = 1
+current=$(sha256sum "$2")
+current=${current%% *}
+if test "$current" = "$4" && test -f "/backup/$1.tar"; then exit 0; fi
+if test "$current" != "$3"; then
+  echo 'Config file changed. Cancel the pending edit and reload.' > /dev/termination-log
+  exit 1
+fi
+`
+
+const applyFileScript = `
+tmp=$(mktemp "$2.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+printf '%s' "$EDIT_CONTENT" > "$tmp"
+check=$(sha256sum "$tmp")
+test "${check%% *}" = "$4"
+chown "$(stat -c %u:%g "$2")" "$tmp"
+chmod "$(stat -c %a "$2")" "$tmp"
+mv -f "$tmp" "$2"
 `
 
 // A failed or interrupted restore keeps originals in the transaction directory.
@@ -112,16 +139,16 @@ func (m *Manager) workerPod(id string, op backupOperation) (*core.Pod, error) {
 	deadline := int64(20 * 60)
 	name := resourceName(id)
 	// Deliberately omit managedLabel so neither the Service nor StatefulSet selects the worker.
-	return &core.Pod{
+	pod := &core.Pod{
 		ObjectMeta: meta.ObjectMeta{Name: workerName(id, op), Labels: map[string]string{
 			idLabel: id, workerLabel: op.ID,
 		}},
 		Spec: core.PodSpec{
 			AutomountServiceAccountToken: &token,
-			RestartPolicy: core.RestartPolicyNever, ActiveDeadlineSeconds: &deadline,
+			RestartPolicy:                core.RestartPolicyNever, ActiveDeadlineSeconds: &deadline,
 			Containers: []core.Container{{
 				Name: "backup", Image: workerImage,
-				Command: []string{"/bin/sh", "-ec", script, "backup-worker", op.Backup.ID},
+				Command:         []string{"/bin/sh", "-ec", script, "backup-worker", op.Backup.ID},
 				SecurityContext: &core.SecurityContext{AllowPrivilegeEscalation: &allowEscalation},
 				VolumeMounts: []core.VolumeMount{
 					{Name: "world", MountPath: "/world", ReadOnly: op.Kind != "restore"},
@@ -137,7 +164,18 @@ func (m *Manager) workerPod(id string, op backupOperation) (*core.Pod, error) {
 				}},
 			},
 		},
-	}, nil
+	}
+	if e := op.Edit; e != nil {
+		if !op.ApplyPending || op.Kind != "backup" || !configPath.MatchString(e.Path) {
+			return nil, ErrInvalid
+		}
+		c := &pod.Spec.Containers[0]
+		c.Command[2] = checkFileScript + backupScript + applyFileScript
+		c.Command = append(c.Command, e.Path, e.Original, e.Digest)
+		c.VolumeMounts[0].ReadOnly = false
+		c.Env = []core.EnvVar{{Name: "EDIT_CONTENT", ValueFrom: &core.EnvVarSource{ConfigMapKeyRef: &core.ConfigMapKeySelector{LocalObjectReference: core.LocalObjectReference{Name: settingsName(id)}, Key: editKey}}}}
+	}
+	return pod, nil
 }
 
 func (m *Manager) offline(ctx context.Context, id string) error {

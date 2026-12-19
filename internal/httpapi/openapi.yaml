@@ -422,6 +422,42 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/servers/{id}/mod-files:
+    parameters:
+      - $ref: "#/components/parameters/ServerID"
+    get:
+      operationId: readModFiles
+      parameters:
+        - name: path
+          in: query
+          schema: {type: string}
+      responses:
+        "200":
+          description: Supported paths under config, or one UTF-8 file including its staged edits.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items: {type: string}
+                  - $ref: "#/components/schemas/ModFile"
+    put:
+      operationId: stageModFile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModFile"
+      responses:
+        "200":
+          description: Staged for the next backed-up start or restart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/servers/{id}/logs:
     parameters:
       - $ref: "#/components/parameters/ServerID"
@@ -910,6 +946,13 @@ components:
           type: string
           minLength: 1
           maxLength: 72
+    ModFile:
+      type: object
+      required: [path, content, revision]
+      properties:
+        path: {type: string}
+        content: {type: string, description: UTF-8 text up to 24 KiB}
+        revision: {type: string, description: Digest returned by GET}
     Server:
       type: object
       required: [id, status, config]
@@ -925,6 +968,7 @@ components:
           enum: [backup, restore, delete, apply]
         config:
           $ref: "#/components/schemas/Config"
+        pendingFile: {type: string}
         pending:
           description: Configuration that applies on the next start or restart. Absent when nothing is pending.
           $ref: "#/components/schemas/Config"
